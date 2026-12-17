@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -593,6 +594,9 @@ fun AgentAppRoot(
                 }
             },
             onOpenScheduledTasks = { pushRoute(AppRoute.ScheduledTasks) },
+            onOpenWorkBuddy = { pushRoute(AppRoute.WorkBuddy) },
+            wbCheckinOk = io.github.mangi.eta.wbcheckin.WbTokenStore.resultsCache
+                .collectAsState().value.values.any { it.startsWith("OK") || it.startsWith("ALREADY") },
             onOpenPermissions = { pushRoute(AppRoute.Permissions) },
             onOpenSettings = { pushRoute(AppRoute.Settings) },
             onOpenModelProviders = { pushRoute(AppRoute.ModelProviders) },
@@ -1032,6 +1036,9 @@ fun AgentAppRoot(
                 onNavigate = onPush,
                 onBack = onPop,
             )
+        }
+        secondaryEntry<AppRoute.WorkBuddy>(swipeDismiss, showTopBarBackButton) {
+            io.github.mangi.eta.ui.screens.workbuddy.WorkBuddyScreen(onBack = onPop)
         }
         secondaryEntry<AppRoute.ScheduledTaskDetail>(swipeDismiss, showTopBarBackButton) { route ->
             ScheduledTaskDetailScreen(
@@ -1873,6 +1880,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     AppRoute.Settings,
     -> false
 
+    AppRoute.WorkBuddy,
     AppRoute.Tools,
     AppRoute.WebToolsSettings,
     AppRoute.ImageGenSettings,

@@ -1,5 +1,8 @@
 buildscript {
     repositories {
+        // fork 魔改：前置阿里云镜像，绕开本环境 mavenCentral 429 限流。
+        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
+        maven { url = uri("https://maven.aliyun.com/repository/central") }
         google()
         mavenCentral()
     }

@@ -62,6 +62,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -178,6 +180,8 @@ internal fun ConversationPanePanel(
     onOpenSettings: () -> Unit,
     onOpenModelProviders: () -> Unit,
     onOpenScheduledTasks: () -> Unit = {},
+    onOpenWorkBuddy: () -> Unit = {},
+    wbCheckinOk: Boolean = false,
     onOpenPermissions: () -> Unit,
     showEdgeBorder: Boolean = true,
     modifier: Modifier = Modifier,
@@ -371,6 +375,8 @@ internal fun ConversationPanePanel(
                                         selectionProgress = selectionProgressProvider,
                                         onOpenModelProviders = onOpenModelProviders,
                                         onOpenScheduledTasks = onOpenScheduledTasks,
+                                        onOpenWorkBuddy = onOpenWorkBuddy,
+                                        wbCheckinOk = wbCheckinOk,
                                     )
                                 }
                             }
@@ -712,6 +718,10 @@ private data class PaneShortcutEntry(
     val icon: VariableSymbol,
     val title: String,
     val onClick: () -> Unit,
+    /** WorkBuddy 签到成功时在入口行显示绿色圆点徽章。 */
+    val showCheckinBadge: Boolean = false,
+    /** WorkBuddy 入口：图标背面加半透明圆底。 */
+    val wbIcon: Boolean = false,
 )
 
 @Composable
@@ -720,6 +730,8 @@ private fun PaneShortcutsSection(
     selectionProgress: () -> Float,
     onOpenModelProviders: () -> Unit,
     onOpenScheduledTasks: () -> Unit,
+    onOpenWorkBuddy: () -> Unit = {},
+    wbCheckinOk: Boolean = false,
 ) {
     val colors = MiuixTheme.colorScheme
     val entries = listOf(
@@ -732,6 +744,13 @@ private fun PaneShortcutsSection(
             icon = MiuixIcons.Symbol.Waiting,
             title = stringResource(R.string.route_scheduled_tasks),
             onClick = onOpenScheduledTasks,
+        ),
+        PaneShortcutEntry(
+            icon = MiuixIcons.Symbol.Processor,
+            title = "WorkBuddy",
+            onClick = onOpenWorkBuddy,
+            showCheckinBadge = wbCheckinOk,
+            wbIcon = true,
         ),
     )
 
@@ -770,12 +789,27 @@ private fun PaneShortcutsSection(
                     .padding(horizontal = ConversationPanelMetrics.RowHorizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    painter = rememberSymbolPainter(entry.icon),
-                    contentDescription = null,
-                    modifier = Modifier.size(ConversationPanelMetrics.ShortcutIconSize),
-                    tint = colors.onSurface.copy(alpha = 0.88f),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(if (entry.wbIcon) 32.dp else ConversationPanelMetrics.ShortcutIconSize),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (entry.wbIcon) {
+                        // WorkBuddy 官方 logo（已裁成正方形图标），居中、放大、不加 tint。
+                        Image(
+                            painter = painterResource(io.github.mangi.eta.R.drawable.wb_side_icon),
+                            contentDescription = "WorkBuddy",
+                            modifier = Modifier.size(32.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(7.dp)),
+                        )
+                    } else {
+                        Icon(
+                            painter = rememberSymbolPainter(entry.icon),
+                            contentDescription = null,
+                            modifier = Modifier.size(ConversationPanelMetrics.ShortcutIconSize),
+                            tint = colors.onSurface.copy(alpha = 0.88f),
+                        )
+                    }
+                }
                 Spacer(Modifier.width(ConversationPanelMetrics.ShortcutIconGap))
                 Text(
                     text = entry.title,
@@ -786,6 +820,17 @@ private fun PaneShortcutsSection(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (entry.showCheckinBadge) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .background(
+                                io.github.mangi.eta.ui.components.StatusSuccess,
+                                androidx.compose.foundation.shape.CircleShape,
+                            ),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
                 Icon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                     contentDescription = null,

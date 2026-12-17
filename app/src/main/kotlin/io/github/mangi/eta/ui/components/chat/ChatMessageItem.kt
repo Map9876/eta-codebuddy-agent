@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
@@ -207,35 +208,28 @@ private fun decodeLocalFileBitmap(source: String, maxDimensionPx: Int): ImageBit
 }
 
 /**
- * 等待首个文本片段时的轻量反馈。
+ * 等待首个文本片段时的加载反馈 —— Codex 风格：
+ * 「正在思考」四个字 + 整体呼吸闪烁（alpha 渐变），不用跳动的点、不用缓冲转圈、不用秒数计时。
  */
 @Composable
 fun AITypingIndicator(modifier: Modifier = Modifier) {
-    val infiniteTransition = rememberInfiniteTransition(label = "dots")
-    Row(
+    val infiniteTransition = rememberInfiniteTransition(label = "thinking_breath")
+    // 呼吸：缓慢在 0.35~1.0 之间往复，营造"活着在思考"的质感（非缓冲转圈）。
+    val alpha by infiniteTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "breath_alpha"
+    )
+    Text(
+        text = "正在思考",
+        style = MiuixTheme.textStyles.body2,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = alpha),
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        repeat(3) { index ->
-            val delay = index * 150
-            val alpha by infiniteTransition.animateFloat(
-                initialValue = 0.3f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(600, delayMillis = delay, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "alpha"
-            )
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .graphicsLayer(alpha = alpha)
-                    .background(MiuixTheme.colorScheme.onSurfaceVariantSummary, CircleShape)
-            )
-        }
-    }
+    )
 }
 
 /**

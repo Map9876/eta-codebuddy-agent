@@ -122,6 +122,8 @@ internal fun AgentAppShell(
     onConversationRemoveFromProject: (ConversationSummaryUi) -> Unit = {},
     onConversationsMoveToProject: (List<ConversationSummaryUi>, () -> Unit) -> Unit = { _, _ -> },
     onOpenScheduledTasks: () -> Unit = {},
+    onOpenWorkBuddy: () -> Unit = {},
+    wbCheckinOk: Boolean = false,
     onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenModelProviders: () -> Unit,
@@ -233,6 +235,8 @@ internal fun AgentAppShell(
                 onOpenSettings = onOpenSettings,
                 onOpenModelProviders = onOpenModelProviders,
                 onOpenScheduledTasks = onOpenScheduledTasks,
+                onOpenWorkBuddy = onOpenWorkBuddy,
+                wbCheckinOk = wbCheckinOk,
                 onOpenPermissions = onOpenPermissions,
                 hasPermissionAttention = hasPermissionAttention,
                 dockedExpanded = isDockedPaneExpanded,
@@ -532,6 +536,7 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.ImageGenGallery -> stringResource(R.string.image_gen_gallery_title)
     is AppRoute.Skills -> stringResource(R.string.route_skills)
     is AppRoute.ScheduledTasks -> stringResource(R.string.route_scheduled_tasks)
+    is AppRoute.WorkBuddy -> "WorkBuddy 保底签到"
     is AppRoute.ScheduledTaskDetail -> stringResource(R.string.route_scheduled_task_detail)
     is AppRoute.ScheduledTaskEditor -> stringResource(
         if (route.taskId.isNullOrBlank()) R.string.route_scheduled_task_new else R.string.route_scheduled_task_edit,

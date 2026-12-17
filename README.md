@@ -10,6 +10,23 @@
 
 <a href="https://trendshift.io/repositories/116433"><img src="https://trendshift.io/api/badge/trendshift/repositories/116433/daily?language=Kotlin" alt="Eta · Trendshift Kotlin 日榜" width="250" height="55"></a>
 
+> ## Eta 源项目 + CodeBuddy 自动签到 + Eta 使用 CodeBuddy API（安卓手机 Agent）
+>
+> 本仓库是 [Eta 源项目](https://github.com/Mangi-11/Eta) 的 fork 魔改版，**完整保留 Eta 原生 UI、Agent Runtime、终端 / MCP / Skills 与系统级能力**，并在原侧边栏 / 菜单里新增：
+>
+> - **CodeBuddy / WorkBuddy 自动签到**：开机自启 + 后台定点调用真实 `daily-checkin` 接口（不是假显示）；OAuth 设备流扫码登录；积分总量 / 剩余、今日签到与历史记录；侧边栏绿色签到徽章。
+> - **Eta 直接使用 CodeBuddy API**：一键把 Eta 的模型提供商切到 WorkBuddy，自动拉取模型列表与费率，免手填 Key。
+> - **局域网 OpenAI 兼容 API（Runtime HTTP Server）**：`http://192.168.x.x:8890/v1` 暴露给同 Wi-Fi 的其它手机 Agent，对方从 `/v1/models` 自动拉模型、Key 留空即可接入。
+> - **ADB 无线调试 + CDP 抓包**：Shizuku 式通知栏输入配对码，配对结果回显 App 并显示 `adb connect` 地址，配对后自动探测浏览器 9222 端口，抓网络请求 / DOM 交 AI 分析。
+>
+> ### 保活必读（国产 ROM）
+>
+> **荣耀 / 华为 / 小米等手机必须在「应用耗电详情 → 启动管理」打开「允许自启动 / 允许关联启动 / 允许后台运行」，并关闭电池优化、锁定后台任务**，否则开机自启签到与 Runtime HTTP Server 会被系统拦截：
+>
+> ![荣耀启动管理：Eta 允许自启动](docs/Screenshots/workbuddy-checkin.jpg)
+>
+> 为什么微信「划掉还能收消息」而我们不行？因为微信有**厂商白名单 + 系统推送**特权，普通 App 无法复制，只能手动授权。详见 [国产 ROM 后台保活调研](docs/WECHAT_BACKGROUND_RESEARCH.md)。
+
 **大模型时代的 Android 系统级 AI 助手与移动设备 Agent。**
 
 **Eta** 是面向手机与移动设备设计的 AI Agent，结合了 [Codex](https://openai.com/codex/) 这类 Coding Agent 的自主规划与执行能力，以及[豆包手机助手](https://o.doubao.com/)的跨应用 GUI 操作体验。

@@ -24,6 +24,26 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
     internal var container: AppContainer? = null
         private set
 
+    /** WorkBuddy CDP 抓包 MCP Server（暴露 cdp_capture 给对话 AI）。按需启动，默认关闭省电。 */
+    internal var wbMcpServer: io.github.mangi.eta.wbcheckin.WbMcpServer? = null
+        private set
+
+    /** 开启 CDP 抓包 MCP（用户点用时调用），并自动注册进 ETA 的 MCP 列表。 */
+    suspend fun startWbMcp(): Boolean = runCatching {
+        if (wbMcpServer == null) {
+            wbMcpServer = io.github.mangi.eta.wbcheckin.WbMcpServer(this).also { it.start() }
+        }
+        io.github.mangi.eta.wbcheckin.WbMcpAutoRegister.ensureRegistered()
+        true
+    }.getOrDefault(false)
+
+    /** 关闭 CDP 抓包 MCP（省电），并自动从 MCP 列表移除。 */
+    suspend fun stopWbMcp() {
+        wbMcpServer?.stop()
+        wbMcpServer = null
+        io.github.mangi.eta.wbcheckin.WbMcpAutoRegister.remove()
+    }
+
     interface ServiceStateListener {
         fun onServiceStateChanged(service: XposedService?)
     }
@@ -32,12 +52,20 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
         super.onCreate()
         AppStrings.init(this)
         Prefs.initLocal(this)
+        // WorkBuddy 保底签到：主进程注册每天定时闹钟；开机/时间变更由 WbBootReceiver 重排。
+        // 纯 HTTP + AlarmManager，不依赖 Agent Runtime 或模型调用。
         if (!AppProcessPolicy.shouldInitializeFullRuntime(Application.getProcessName(), packageName)) {
             return
         }
         container = AppContainer(this).also(AppContainer::initialize)
         McpServerHostSettingsRepository.init(this)
         XposedServiceHelper.registerListener(this)
+        // WorkBuddy 保底签到：主进程注册每天定时闹钟（纯 HTTP + AlarmManager，不依赖模型）。
+        runCatching {
+            io.github.mangi.eta.wbcheckin.WbTokenStore.primeCache(this) // 一次性加载签到状态到内存
+            io.github.mangi.eta.wbcheckin.WbCheckinScheduler.schedule(this)
+        }
+        // CDP 抓包 MCP Server 默认不启动（省电）：用户在 WorkBuddy 页面点用时才按需启动。
     }
 
     override fun onTrimMemory(level: Int) {

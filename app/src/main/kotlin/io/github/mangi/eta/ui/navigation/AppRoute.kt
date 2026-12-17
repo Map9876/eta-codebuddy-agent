@@ -33,6 +33,10 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object ScheduledTasks : AppRoute
 
+    /** WorkBuddy 保底签到（扫码登录 + 签到状态 + ADB/ CDP）。 */
+    @Serializable
+    data object WorkBuddy : AppRoute
+
     @Serializable
     data class ScheduledTaskDetail(val taskId: String) : AppRoute
 

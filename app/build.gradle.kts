@@ -182,6 +182,8 @@ dependencies {
     implementation(libs.intellij.markdown)
     implementation(libs.ratex.android)
     implementation(libs.hidden.api.bypass)
+    implementation(libs.zxing.core)
+    // WorkBuddy 扫码登录用自写纯 Kotlin QR 编码器(QrEncoder.kt)，无第三方依赖、省体积。
 
     // DataStore：Provider / Model 结构化 JSON 与当前选中 ID 等键值
     implementation(libs.datastore.preferences)

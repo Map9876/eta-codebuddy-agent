@@ -569,7 +569,7 @@ private fun ModelSubtitleRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = 1.dp),
+        modifier = Modifier.padding(top = 1.dp).widthIn(max = 180.dp),
     ) {
         ModelBrandMark(
             modelId = selected?.modelId,
@@ -577,6 +577,7 @@ private fun ModelSubtitleRow(
             size = 11.dp,
         )
         Spacer(modifier = Modifier.width(4.dp))
+        // 模型名可伸缩并省略；chevron 无论名字多长都固定占位、不被挤出（用户靠它感知可点击）。
         Text(
             text = modelName,
             style = MiuixTheme.textStyles.footnote2.copy(
@@ -586,9 +587,10 @@ private fun ModelSubtitleRow(
             color = textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 168.dp),
+            modifier = Modifier.weight(1f, fill = true),
         )
         if (showChevron) {
+            Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 painter = rememberSymbolPainter(MiuixIcons.Symbol.ExpandList),
                 contentDescription = null,

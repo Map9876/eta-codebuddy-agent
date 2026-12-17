@@ -3,7 +3,7 @@ package io.github.mangi.eta.data.model
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
-const val MIN_APPEARANCE_DENSITY_SCALE = 0.8f
+const val MIN_APPEARANCE_DENSITY_SCALE = 0.7f
 const val MAX_APPEARANCE_DENSITY_SCALE = 1.1f
 const val DEFAULT_APPEARANCE_DENSITY_SCALE = 1f
 

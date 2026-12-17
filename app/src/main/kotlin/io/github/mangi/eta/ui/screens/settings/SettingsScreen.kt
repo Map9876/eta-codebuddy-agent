@@ -834,6 +834,7 @@ private fun AppRoute.settingsMasterEntry(): AppRoute? = when (this) {
     -> AppRoute.McpServers
 
     AppRoute.Subagents -> AppRoute.Subagents
+    AppRoute.WorkBuddy -> AppRoute.WorkBuddy
 
     AppRoute.Characters,
     is AppRoute.CharacterDetail,
