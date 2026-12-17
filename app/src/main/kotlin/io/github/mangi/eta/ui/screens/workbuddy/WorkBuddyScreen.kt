@@ -314,24 +314,44 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                     }
                     when {
                         pairState.paired -> {
-                            Text("✅ 配对成功", fontSize = 13.sp, color = StatusSuccess)
+                            Text(
+                                if (pairState.forwardReady) "✅ adb forward 9222 已就绪" else "⚠️ ${pairState.message}",
+                                fontSize = 13.sp, color = if (pairState.forwardReady) StatusSuccess else Color(0xFFE5484D))
+                            if (pairState.forwardDetail.isNotEmpty()) {
+                                Text(pairState.forwardDetail, fontSize = 11.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+                            }
                             if (pairState.connectAddress.isNotEmpty()) {
                                 Text(
-                                    "adb connect ${pairState.connectAddress}",
+                                    pairState.connectAddress,
                                     fontSize = 12.sp, color = Color(0xFF2F6FEB),
                                     modifier = Modifier.fillMaxWidth().clickable {
-                                        copy("adb connect ${pairState.connectAddress}", "ADB 连接命令")
+                                        copy(pairState.connectAddress, "CDP 地址")
                                     }.padding(4.dp),
                                 )
                             }
                             Text(
-                                if (pairState.cdpReady) "CDP 已连通 · 端口 9222 · ${pairState.cdpPages} 个页面（抓包工具可直接用）"
-                                else "CDP 未就绪：请在浏览器开启远程调试端口 9222 后点下方重试",
+                                if (pairState.cdpReady) "CDP 已连通 · ${pairState.cdpPages} 个页面（抓包工具可直接用）"
+                                else "9222 已转发但无页面：请用 Kimi 打开网页并确认远程调试开启",
                                 fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
-                            TextButton("检测 CDP", onClick = {
-                                scope.launch { adb.probeCdp() }
-                            }, colors = ButtonDefaults.textButtonColors())
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton("检测 CDP", onClick = {
+                                    scope.launch { adb.probeCdp() }
+                                }, colors = ButtonDefaults.textButtonColors())
+                                TextButton("自检 adb", onClick = {
+                                    scope.launch {
+                                        val r = io.github.mangi.eta.wbcheckin.WbAdbBridge(context).selfTest()
+                                        dialogMessage = when (r) {
+                                            is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Ok ->
+                                                "adb 自检通过\n${r.output.take(200)}"
+                                            is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Err ->
+                                                "adb 自检失败\n${r.message.take(300)}"
+                                        }
+                                    }
+                                }, colors = ButtonDefaults.textButtonColors())
+                            }
                         }
                         pairState.failed -> Text("❌ ${pairState.message}", fontSize = 12.sp,
                             color = Color(0xFFE5484D))
@@ -339,6 +359,19 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         adbMsg.isNotEmpty() -> Text(adbMsg, fontSize = 12.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    }
+                    if (!pairState.paired) {
+                        TextButton("自检 adb 二进制", onClick = {
+                            scope.launch {
+                                val r = io.github.mangi.eta.wbcheckin.WbAdbBridge(context).selfTest()
+                                dialogMessage = when (r) {
+                                    is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Ok ->
+                                        "adb 自检通过\n${r.output.take(200)}"
+                                    is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Err ->
+                                        "adb 自检失败\n${r.message.take(300)}"
+                                }
+                            }
+                        }, colors = ButtonDefaults.textButtonColors())
                     }
                 }
             }

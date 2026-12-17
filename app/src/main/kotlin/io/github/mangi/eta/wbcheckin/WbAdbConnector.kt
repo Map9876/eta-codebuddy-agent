@@ -30,6 +30,8 @@ internal class WbAdbConnector(private val context: Context) {
         val connectAddress: String = "",   // adb connect 用的 IP:连接端口
         val cdpPages: Int = -1,            // -1=未探测, >=0=9222 探测到的页面数
         val cdpReady: Boolean = false,
+        val forwardReady: Boolean = false, // adb forward tcp:9222 是否已建立
+        val forwardDetail: String = "",    // pair/connect/forward 各步结果
     )
 
     companion object {
@@ -135,6 +137,32 @@ internal class WbAdbConnector(private val context: Context) {
             _pairState.value = PairState(failed = true, message = "配对失败：${e.cause?.message ?: e.message}")
             Result.Error("pairDevice 失败：${e.cause?.message ?: e.message}")
         }
+    }
+
+    /**
+     * 完整链路：用配对端口+码跑 adb pair → connect → forward tcp:9222。
+     * 浏览器 CDP 是抽象 socket，只有 adbd 能连；adb forward 把它转成 App 可连的 9222。
+     */
+    suspend fun establishBridge(pairPort: Int, code: String, connectPort: Int): PairState = withContext(Dispatchers.IO) {
+        val bridge = WbAdbBridge(context)
+        if (!bridge.isAvailable()) {
+            _pairState.value = _pairState.value.copy(
+                failed = true, message = "adb 不可用：nativeLibraryDir 未就绪"
+            )
+            return@withContext _pairState.value
+        }
+        _pairState.value = _pairState.value.copy(message = "正在建立 adb 通道（pair → connect → forward）…")
+        val r = bridge.establish(pairPort, code, connectPort)
+        val next = _pairState.value.copy(
+            paired = true,
+            failed = false,
+            forwardReady = r.ok,
+            forwardDetail = r.detail,
+            connectAddress = "127.0.0.1:${WbAdbBridge.CDP_PORT}",
+            message = if (r.ok) "CDP 通道已就绪（9222）" else "forward 未完成，请看下方详情",
+        )
+        _pairState.value = next
+        next
     }
 
     /** 配对成功后自动探测本机 9222 CDP 端口是否就绪、列出页面数。 */

@@ -32,14 +32,16 @@ class WbPairingService : Service() {
         private const val NOTIFY_ID = 0x5743
         private const val REPLY_KEY = "wb_pair_code"
         private const val PORT_KEY = "wb_pair_port"
+        private const val CONNECT_PORT_KEY = "wb_connect_port"
 
         fun startIntent(ctx: Context) = Intent(ctx, WbPairingService::class.java).setAction(ACTION_START)
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var nsd: NsdManager? = null
-    private var discoverListener: NsdManager.DiscoveryListener? = null
-    private var discoveredPort: Int = -1
+    private val discoverListeners = mutableListOf<NsdManager.DiscoveryListener>()
+    @Volatile private var discoveredPairPort: Int = -1
+    @Volatile private var discoveredConnectPort: Int = -1
 
     override fun onCreate() {
         super.onCreate()
@@ -62,10 +64,11 @@ class WbPairingService : Service() {
             }
             ACTION_REPLY -> {
                 val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY_KEY)?.toString().orEmpty()
-                val port = intent.getIntExtra(PORT_KEY, -1)
-                if (code.length >= 6 && port > 0) {
+                val pairPort = intent.getIntExtra(PORT_KEY, -1)
+                val connectPort = intent.getIntExtra(CONNECT_PORT_KEY, discoveredConnectPort)
+                if (code.length >= 6 && pairPort > 0) {
                     startForeground(NOTIFY_ID, workingNotification())
-                    pair(port, code)
+                    establish(pairPort, code, connectPort)
                 }
             }
             ACTION_STOP -> { stopSelf() }
@@ -73,10 +76,20 @@ class WbPairingService : Service() {
         return START_STICKY
     }
 
-    /** mDNS 发现 _adb-tls-pairing._tcp 的端口（与 Shizuku 一致）。 */
+    /** mDNS 同时发现配对端口(_adb-tls-pairing)与连接端口(_adb-tls-connect)（与 Shizuku 一致）。 */
     private fun startMdnsDiscovery() {
         nsd = getSystemService(NsdManager::class.java)
-        discoverListener = object : NsdManager.DiscoveryListener {
+        discoverService("_adb-tls-pairing._tcp") { port ->
+            discoveredPairPort = port
+            notifyInput(port)
+        }
+        discoverService("_adb-tls-connect._tcp") { port ->
+            discoveredConnectPort = port
+        }
+    }
+
+    private fun discoverService(type: String, onPort: (Int) -> Unit) {
+        val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(regType: String) {}
             override fun onDiscoveryStopped(serviceType: String) {}
             override fun onStartDiscoveryFailed(serviceType: String, listenerId: Int) {}
@@ -86,18 +99,21 @@ class WbPairingService : Service() {
                 runCatching { nsd?.resolveService(info, object : NsdManager.ResolveListener {
                     override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
                     override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
-                        notifyInput(serviceInfo.port)
+                        onPort(serviceInfo.port)
                     }
                 }) }
             }
         }
-        runCatching { nsd?.discoverServices("_adb-tls-pairing._tcp", NsdManager.PROTOCOL_DNS_SD, discoverListener) }
+        discoverListeners += listener
+        runCatching { nsd?.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
 
     /** 发带 RemoteInput 的通知：用户在通知栏下拉输入配对码。 */
     private fun notifyInput(port: Int) {
         val remoteInput = RemoteInput.Builder(REPLY_KEY).setLabel("输入 6 位配对码").build()
-        val replyIntent = Intent(this, WbPairingService::class.java).setAction(ACTION_REPLY).putExtra(PORT_KEY, port)
+        val replyIntent = Intent(this, WbPairingService::class.java).setAction(ACTION_REPLY)
+            .putExtra(PORT_KEY, port)
+            .putExtra(CONNECT_PORT_KEY, discoveredConnectPort)
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_UPDATE_CURRENT
         val pi = PendingIntent.getService(this, 1, replyIntent, flags)
@@ -111,29 +127,48 @@ class WbPairingService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFY_ID, n)
     }
 
-    /** 用系统 AdbManager.pairDevice 完成配对（反射，避免编译期隐藏 API）。 */
-    private fun pair(port: Int, code: String) {
+    /** 完整链路：adb pair → connect → forward tcp:9222，成功后探测 CDP。 */
+    private fun establish(pairPort: Int, code: String, connectPortArg: Int) {
         scope.launch {
             val connector = WbAdbConnector(this@WbPairingService)
-            val result = connector.pair(port, code)
-            // 回调是异步的，稍等系统确认后读取真实配对状态（不再凭提交成功就报"配对成功"）。
-            kotlinx.coroutines.delay(700)
-            val state = WbAdbConnector.pairState.value
-            val msg = when {
-                state.paired -> "✅ 配对成功 · adb connect ${state.connectAddress}"
-                state.failed -> "❌ ${state.message}"
-                result is WbAdbConnector.Result.Ok -> "配对码已提交，等待系统确认（${result.message}）"
-                else -> "❌ 配对失败：${(result as WbAdbConnector.Result.Error).message}"
+            // 连接端口的 mDNS 发现可能略晚于配对码输入，短等补齐。
+            var connectPort = connectPortArg
+            if (connectPort <= 0) {
+                repeat(15) {
+                    if (discoveredConnectPort > 0) { connectPort = discoveredConnectPort; return@repeat }
+                    kotlinx.coroutines.delay(300)
+                }
             }
-            val n = Notification.Builder(this@WbPairingService, CHANNEL)
-                .setContentTitle("WorkBuddy 无线调试")
-                .setContentText(msg)
-                .setSmallIcon(android.R.drawable.stat_sys_warning)
-                .build()
-            getSystemService(NotificationManager::class.java).notify(NOTIFY_ID, n)
-            // 配对成功后自动探测本机 9222 CDP 端口是否就绪。
-            if (state.paired) connector.probeCdp()
+            if (connectPort <= 0) {
+                val state = WbAdbConnector.pairState.value.copy(
+                    failed = true, message = "未发现 adb 连接端口，请在开发者选项保持无线调试页面打开"
+                )
+                notifyResult(state.message)
+                return@launch
+            }
+
+            val state = connector.establishBridge(pairPort, code, connectPort)
+            notifyResult(
+                if (state.forwardReady) "✅ CDP 通道就绪 · 127.0.0.1:9222（浏览器需已开远程调试）"
+                else "⚠️ ${state.message} · ${state.forwardDetail.takeLast(160)}"
+            )
+            // 探测浏览器页面：0 个页面说明浏览器没开远程调试或未打开网页。
+            connector.probeCdp()
+            notifyResult(
+                if (WbAdbConnector.pairState.value.cdpReady)
+                    "✅ CDP 已连通 · 抓包工具可用（${WbAdbConnector.pairState.value.cdpPages} 个页面）"
+                else "⚠️ 9222 已转发但无页面：请用 Kimi 打开网页并确认远程调试开启"
+            )
         }
+    }
+
+    private fun notifyResult(msg: String) {
+        val n = Notification.Builder(this@WbPairingService, CHANNEL)
+            .setContentTitle("WorkBuddy 无线调试")
+            .setContentText(msg)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(NOTIFY_ID, n)
     }
 
     private fun searchingNotification(): Notification = Notification.Builder(this, CHANNEL)
@@ -150,15 +185,17 @@ class WbPairingService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
-        val listener = discoverListener
         val manager = nsd
-        if (listener != null && manager != null) {
-            // NsdManager 在部分 SDK stub 里 stopDiscovery 不可见，用反射保险。
-            try {
-                val m = manager.javaClass.getMethod("stopDiscovery", NsdManager.DiscoveryListener::class.java)
-                m.invoke(manager, listener)
-            } catch (_: Throwable) {}
+        discoverListeners.forEach { listener ->
+            if (manager != null) {
+                // NsdManager 在部分 SDK stub 里 stopDiscovery 不可见，用反射保险。
+                try {
+                    val m = manager.javaClass.getMethod("stopDiscovery", NsdManager.DiscoveryListener::class.java)
+                    m.invoke(manager, listener)
+                } catch (_: Throwable) {}
+            }
         }
+        discoverListeners.clear()
         super.onDestroy()
     }
 }
