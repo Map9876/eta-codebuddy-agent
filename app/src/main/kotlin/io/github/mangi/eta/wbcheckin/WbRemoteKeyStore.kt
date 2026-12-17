@@ -21,7 +21,12 @@ internal class WbRemoteKeyStore(context: Context) {
 
     fun saveToken(token: String) = encrypt(token.trim())
 
-    fun clear() = prefs.edit().remove(KEY).commit()
+    /** host 非密钥（就是中继域名），明文存，供 App 重启后自动恢复长轮询。 */
+    fun getHost(): String? = prefs.getString(KEY_HOST, null)
+
+    fun saveHost(host: String) { prefs.edit().putString(KEY_HOST, host.trim()).commit() }
+
+    fun clear() = prefs.edit().remove(KEY).remove(KEY_HOST).commit()
 
     private fun decrypt(): String? {
         val encoded = prefs.getString(KEY, null) ?: return null
@@ -63,5 +68,6 @@ internal class WbRemoteKeyStore(context: Context) {
         const val IV_BYTES = 12
         const val TAG_BITS = 128
         const val KEY = "session_token"
+        const val KEY_HOST = "session_host"
     }
 }

@@ -102,6 +102,7 @@ import io.github.mangi.eta.ui.components.color
 import io.github.mangi.eta.ui.components.label
 import io.github.mangi.eta.ui.components.progressiveTopBarBackdrop
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 
 internal object ConversationPanelMetrics {
@@ -882,7 +883,30 @@ private fun PaneDockActionButtons(
     onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val colors = MiuixTheme.colorScheme
+    val remoteStatus by io.github.mangi.eta.wbcheckin.WbRemoteStatus.state.collectAsState()
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // 远程连接状态：已连上服务器时显示高亮信号图标（纯自绘）。
+        if (remoteStatus.connected) {
+            RemoteStatusIcon(
+                Modifier.size(ConversationPanelMetrics.DockButtonSize),
+                androidx.compose.ui.graphics.Color(0xFF2F9E44),
+                connected = true,
+            )
+            Spacer(Modifier.width(ConversationPanelMetrics.BottomDockGap))
+        }
+        // 抓包入口：自绘图标（无软件图标、无文字），点击打开右侧网页抽屉。
+        Box(modifier = Modifier.size(ConversationPanelMetrics.DockButtonSize)) {
+            GlassIconButton(
+                onClick = { if (enabled) io.github.mangi.eta.wbcheckin.WbCaptureSession.toggleDrawer() },
+                backdrop = backdrop,
+                size = ConversationPanelMetrics.DockButtonSize,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                CaptureIcon(Modifier.size(24.dp), colors.onSurface)
+            }
+        }
+        Spacer(Modifier.width(ConversationPanelMetrics.BottomDockGap))
         PaneDockCircleButton(
             icon = MiuixIcons.Symbol.Security2,
             contentDescription = permissionsDesc,

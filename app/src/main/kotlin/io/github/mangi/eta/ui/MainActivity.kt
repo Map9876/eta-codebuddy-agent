@@ -194,9 +194,10 @@ class MainActivity : ComponentActivity() {
         val style = if (isDark) {
             SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         } else {
+            // 浅色主题用白色状态栏/导航栏底色，避免 edge-to-edge 下内容与状态栏重叠、看不清。
             SystemBarStyle.light(
-                scrim = android.graphics.Color.TRANSPARENT,
-                darkScrim = android.graphics.Color.TRANSPARENT,
+                scrim = android.graphics.Color.WHITE,
+                darkScrim = android.graphics.Color.WHITE,
             )
         }
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)

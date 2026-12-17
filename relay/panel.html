@@ -5,94 +5,88 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>ETA 远程控制</title>
 <style>
-  :root { color-scheme: dark; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    background: radial-gradient(1200px 800px at 50% -10%, #1d2433 0%, #11151f 45%, #0b0e16 100%);
-    color: #e8ecf4;
+    background: #f4f5f7; color: #1c1f24;
     display: flex; align-items: center; justify-content: center;
     padding: 24px; min-height: 100%;
   }
   .card {
-    width: min(420px, 100%);
-    background: linear-gradient(160deg, rgba(38,46,62,.92), rgba(22,27,38,.94));
-    border: 1px solid rgba(255,255,255,.08);
+    width: min(360px, 100%);
+    background: #ffffff;
+    border: 1px solid #e6e8ec;
     border-radius: 22px;
-    padding: 30px 26px 26px;
-    box-shadow: 0 24px 70px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
+    padding: 34px 28px 30px;
+    box-shadow: 0 12px 40px rgba(20,24,32,.08);
     text-align: center;
   }
-  .mark { width: 76px; height: 76px; margin: 0 auto 18px; display: block; }
-  h1 { font-size: 21px; font-weight: 650; margin: 0 0 8px; letter-spacing: .3px; }
-  p.sub { font-size: 13.5px; color: #9aa6bb; line-height: 1.6; margin: 0 0 24px; }
-  button {
+  h1 { font-size: 20px; font-weight: 650; margin: 0 0 8px; letter-spacing: .3px; }
+  p.sub { font-size: 13px; color: #7c8391; line-height: 1.6; margin: 0 0 24px; }
+  .mark { width: 84px; height: 84px; margin: 0 auto 18px; display: block; cursor: pointer; }
+  .go {
     width: 100%; border: 0; cursor: pointer;
-    padding: 15px 18px; border-radius: 14px; font-size: 15.5px; font-weight: 600;
-    color: #fff; letter-spacing: .5px;
-    background: linear-gradient(135deg, #ff9d3c, #ff7a2f);
-    box-shadow: 0 10px 24px rgba(255,130,50,.28);
-    transition: transform .12s ease, box-shadow .12s ease, opacity .12s ease;
+    padding: 16px; border-radius: 14px;
+    background: #ff7a2f; color: #fff;
+    transition: transform .12s ease, opacity .12s ease;
+    display: flex; align-items: center; justify-content: center;
   }
-  button:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(255,130,50,.36); }
-  button:active { transform: translateY(1px) scale(.99); }
-  button:disabled { opacity: .55; cursor: default; transform: none; }
-  .status { font-size: 13px; color: #9aa6bb; margin-top: 16px; min-height: 18px; line-height: 1.5; }
-  .status.err { color: #ff8f7a; }
-  .host { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cdd6e6; }
-  .hint { font-size: 11.5px; color: #6f7b90; margin-top: 20px; line-height: 1.5; }
+  .go:hover { transform: translateY(-1px); }
+  .go:active { transform: translateY(1px); }
+  .go:disabled { opacity: .5; cursor: default; }
+  .go svg { display: block; }
+  .status { font-size: 12px; color: #b0b4bc; margin-top: 14px; min-height: 16px; }
+  .status.err { color: #e5484d; }
 </style>
 </head>
 <body>
   <div class="card">
-    <!-- 自绘图标：手机 + 链路（纯 SVG，无 emoji） -->
-    <svg class="mark" viewBox="0 0 76 76" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-          <stop stop-color="#ffb256"/><stop offset="1" stop-color="#ff7330"/>
-        </linearGradient>
-      </defs>
-      <rect x="1" y="1" width="74" height="74" rx="20" fill="url(#g)" fill-opacity=".14" stroke="url(#g)" stroke-opacity=".45"/>
-      <rect x="27" y="14" width="22" height="44" rx="5" stroke="url(#g)" stroke-width="2.6"/>
-      <path d="M33 19.5h10" stroke="url(#g)" stroke-width="2.2" stroke-linecap="round"/>
-      <circle cx="38" cy="52.5" r="2.1" fill="url(#g)"/>
-      <path d="M20 38h-7m0 0 3.2-3.2M13 38l3.2 3.2M56 38h7m0 0-3.2-3.2M63 38l-3.2 3.2" stroke="url(#g)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- 自绘图标：手机 + 链路（纯 SVG，浅色主题，无 emoji、无文字） -->
+    <svg class="mark" id="mark" viewBox="0 0 84 84" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect x="2" y="2" width="80" height="80" rx="22" fill="#fff3ea" stroke="#ff7a2f" stroke-width="1.5"/>
+      <rect x="30" y="16" width="24" height="48" rx="6" stroke="#ff7a2f" stroke-width="2.8"/>
+      <path d="M36 21.5h12" stroke="#ff7a2f" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="42" cy="57" r="2.2" fill="#ff7a2f"/>
+      <path d="M22 42h-8m0 0 3.4-3.4M14 42l3.4 3.4M62 42h8m0 0-3.4-3.4M70 42l-3.4 3.4" stroke="#ff7a2f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
     <h1>ETA 远程控制</h1>
-    <p class="sub">点击下方按钮拉起手机上的 ETA，<br/>一次性完成安全配对，无需输入配对码。</p>
-    <button id="go" type="button">连接手机</button>
+    <p class="sub">一键配对，拉起手机上的 ETA 开始调试</p>
+    <button class="go" id="go" type="button" aria-label="连接手机">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M9 6 15 12 9 18" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
     <div class="status" id="status"></div>
-    <div class="hint">首次连接会弹出域名确认，请确认是你自己的服务器。</div>
   </div>
 <script>
 (function () {
   var go = document.getElementById('go');
+  var mark = document.getElementById('mark');
   var status = document.getElementById('status');
   var key = new URLSearchParams(location.search).get('key');
   if (key) try { sessionStorage.setItem('eta_panel_key', key); } catch (e) {}
-  function setStatus(text, isErr) {
-    status.textContent = text || '';
-    status.className = 'status' + (isErr ? ' err' : '');
-  }
-  go.addEventListener('click', async function () {
+  function connect() {
     go.disabled = true;
-    setStatus('正在生成一次性配对码…');
-    try {
-      var headers = { 'content-type': 'application/json' };
-      var k = sessionStorage.getItem('eta_panel_key');
-      if (k) headers['x-panel-key'] = k;
-      var r = await fetch('/panel/deeplink', { method: 'POST', headers: headers, body: '{}' });
-      var j = await r.json().catch(function () { return {}; });
-      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-      setStatus('已生成，正在打开 ETA…');
-      location.href = j.deeplink;
-      setTimeout(function () { go.disabled = false; setStatus('若没有自动打开，请确认已安装 ETA。'); }, 1500);
-    } catch (e) {
-      go.disabled = false;
-      setStatus('生成失败：' + (e && e.message ? e.message : e), true);
-    }
-  });
+    status.textContent = '';
+    fetch('/panel/deeplink', {
+      method: 'POST',
+      headers: Object.assign({'content-type': 'application/json'},
+        sessionStorage.getItem('eta_panel_key') ? {'x-panel-key': sessionStorage.getItem('eta_panel_key')} : {}),
+      body: '{}'
+    }).then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
+      .then(function (o) {
+        if (!o.ok) throw new Error(o.j.error || ('HTTP ' + o.j));
+        location.href = o.j.deeplink;
+      })
+      .catch(function (e) {
+        go.disabled = false;
+        status.className = 'status err';
+        status.textContent = e.message || 'failed';
+      });
+  }
+  go.addEventListener('click', connect);
+  mark.addEventListener('click', connect);
 })();
 </script>
 </body>

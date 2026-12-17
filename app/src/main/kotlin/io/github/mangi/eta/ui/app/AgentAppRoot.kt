@@ -535,8 +535,39 @@ fun AgentAppRoot(
         mutableStateOf<Triple<String, String, String?>?>(null)
     }
 
-    suspend fun connectRemote(host: String, pairCode: String) {
+    // 远程命令处理器（配对新连与启动恢复共用）。
+    val remoteHandler = object : io.github.mangi.eta.wbcheckin.WbRemoteClient.CommandHandler {
+        override suspend fun handle(action: String, payload: org.json.JSONObject): String = when (action) {
+            "hello", "ping" -> org.json.JSONObject().put("ok", true).put("device", "eta").toString()
+            "chat.send" -> {
+                val text = payload.optString("text")
+                agentState.setDraftInput(text)
+                agentState.sendCurrentMessage(text)
+                org.json.JSONObject().put("ok", true).toString()
+            }
+            "chat.read" -> org.json.JSONObject().put("ok", true).put("output", agentState.recentOutput()).toString()
+            "chat.new" -> { createConversation(); org.json.JSONObject().put("ok", true).toString() }
+            "pages.list" -> {
+                val pages = io.github.mangi.eta.wbcheckin.CdpCapture().listPages()
+                val arr = org.json.JSONArray().also { a ->
+                    pages.forEach { p -> a.put(org.json.JSONObject().put("title", p.title).put("url", p.url)) }
+                }
+                org.json.JSONObject().put("ok", true).put("pages", arr).toString()
+            }
+            else -> org.json.JSONObject().put("ok", false).put("error", "unknown_action").toString()
+        }
+    }
+
+    /** 用已有 token + host 启动长轮询（配对成功与 App 重启恢复共用）。 */
+    fun startRemoteClient(host: String, token: String) {
         remoteClient.value?.stop()
+        val client = io.github.mangi.eta.wbcheckin.WbRemoteClient(host, token, remoteHandler)
+        remoteClient.value = client
+        client.start()
+        io.github.mangi.eta.wbcheckin.WbRemoteStatus.connected(host)
+    }
+
+    suspend fun connectRemote(host: String, pairCode: String) {
         val token = io.github.mangi.eta.wbcheckin.WbRemoteClient.exchangeToken(host, pairCode)
         if (token == null) {
             Toast.makeText(context, "配对失败：配对码无效或已过期（5 分钟内有效）", Toast.LENGTH_LONG).show()
@@ -544,31 +575,18 @@ fun AgentAppRoot(
         }
         val keyStore = io.github.mangi.eta.wbcheckin.WbRemoteKeyStore(context)
         keyStore.saveToken(token) // 会话 token 存 Keystore，不进 deeplink/前端
-        val handler = object : io.github.mangi.eta.wbcheckin.WbRemoteClient.CommandHandler {
-            override suspend fun handle(action: String, payload: org.json.JSONObject): String = when (action) {
-                "hello", "ping" -> org.json.JSONObject().put("ok", true).put("device", "eta").toString()
-                "chat.send" -> {
-                    val text = payload.optString("text")
-                    agentState.setDraftInput(text)
-                    agentState.sendCurrentMessage(text)
-                    org.json.JSONObject().put("ok", true).toString()
-                }
-                "chat.read" -> org.json.JSONObject().put("ok", true).put("output", agentState.recentOutput()).toString()
-                "chat.new" -> { createConversation(); org.json.JSONObject().put("ok", true).toString() }
-                "pages.list" -> {
-                    val pages = io.github.mangi.eta.wbcheckin.CdpCapture().listPages()
-                    val arr = org.json.JSONArray().also { a ->
-                        pages.forEach { p -> a.put(org.json.JSONObject().put("title", p.title).put("url", p.url)) }
-                    }
-                    org.json.JSONObject().put("ok", true).put("pages", arr).toString()
-                }
-                else -> org.json.JSONObject().put("ok", false).put("error", "unknown_action").toString()
-            }
-        }
-        val client = io.github.mangi.eta.wbcheckin.WbRemoteClient(host, token, handler)
-        remoteClient.value = client
-        client.start()
+        keyStore.saveHost(host)   // host 明文存，供重启恢复
+        startRemoteClient(host, token)
         Toast.makeText(context, "已连接到 $host（会话密钥已从配对码安全获取）", Toast.LENGTH_LONG).show()
+    }
+
+    // App 启动/重建时：若没有新的 deeplink，从 Keystore 恢复上次的连接（长轮询不会因进程重建而丢失）。
+    LaunchedEffect(Unit) {
+        if (remoteConnect != null) return@LaunchedEffect
+        val keyStore = io.github.mangi.eta.wbcheckin.WbRemoteKeyStore(context)
+        val token = keyStore.getToken()
+        val host = keyStore.getHost()
+        if (token != null && host != null) startRemoteClient(host, token)
     }
 
     LaunchedEffect(remoteConnect) {
@@ -584,7 +602,12 @@ fun AgentAppRoot(
             pendingTrust = Triple(host, rc.pairCode, fingerprint)
         }
     }
-    DisposableEffect(Unit) { onDispose { remoteClient.value?.stop() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            remoteClient.value?.stop()
+            io.github.mangi.eta.wbcheckin.WbRemoteStatus.disconnected()
+        }
+    }
 
     WbTrustHostDialog(
         show = pendingTrust != null,
