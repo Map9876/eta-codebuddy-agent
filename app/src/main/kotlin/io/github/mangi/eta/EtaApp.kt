@@ -10,6 +10,7 @@ import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
 import io.github.mangi.eta.agent.mcp.server.McpServerHostSettingsRepository
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AppStrings
+import kotlinx.coroutines.launch
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -65,7 +66,10 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
             io.github.mangi.eta.wbcheckin.WbTokenStore.primeCache(this) // 一次性加载签到状态到内存
             io.github.mangi.eta.wbcheckin.WbCheckinScheduler.schedule(this)
         }
-        // CDP 抓包 MCP Server 默认不启动（省电）：用户在 WorkBuddy 页面点用时才按需启动。
+        // CDP 抓包 MCP Server 全自动启动（无需手动开关）：对话 AI 始终可用 cdp_capture 抓包。
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob()).launch {
+            startWbMcp()
+        }
     }
 
     override fun onTrimMemory(level: Int) {

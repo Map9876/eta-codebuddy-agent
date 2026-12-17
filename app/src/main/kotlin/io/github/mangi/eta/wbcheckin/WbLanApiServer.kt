@@ -31,9 +31,10 @@ import java.util.concurrent.TimeUnit
  */
 internal class WbLanApiServer(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val pool = Executors.newCachedThreadPool { r ->
+    private fun newPool() = Executors.newCachedThreadPool { r ->
         Thread(r, "wb-lan-api").apply { isDaemon = true }
     }
+    @Volatile private var pool = newPool()
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
@@ -64,6 +65,9 @@ internal class WbLanApiServer(private val context: Context) {
     fun start() {
         if (running) return
         try {
+            // 每次启动都重建线程池：stop() 会 shutdownNow，复用已关闭的池会导致重启后 accept 循环起不来。
+            pool.shutdownNow()
+            pool = newPool()
             val ss = ServerSocket()
             ss.reuseAddress = true
             ss.bind(InetSocketAddress("0.0.0.0", PORT))
@@ -87,6 +91,7 @@ internal class WbLanApiServer(private val context: Context) {
     fun stop() {
         running = false
         try { serverSocket?.close() } catch (_: Throwable) {}
+        serverSocket = null
         pool.shutdownNow()
     }
 

@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.ui.components.ScaffoldPage
 import io.github.mangi.eta.ui.components.StatusSuccess
 import io.github.mangi.eta.wbcheckin.WbAccountStore
@@ -95,7 +94,6 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
     var modelMsg by remember { mutableStateOf("") }
     var adbMsg by remember { mutableStateOf("") }
     var pairCode by remember { mutableStateOf("") }
-    var mcpOn by remember { mutableStateOf(false) }
     var lanOn by remember { mutableStateOf(false) }
     val lanServer = remember { WbLanApiServer(context.applicationContext) }
     var toast by remember { mutableStateOf("") }
@@ -136,6 +134,16 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
     // 配对成功后自动探测本机 9222 CDP（Service 已探测过则跳过）。
     LaunchedEffect(pairState.paired) {
         if (pairState.paired && pairState.cdpPages < 0) adb.probeCdp()
+    }
+    // CDP 一连通：自动回主页 + 弹出抓包网页抽屉（动画过渡交给导航）。
+    var cdpConnectedHandled by remember { mutableStateOf(false) }
+    LaunchedEffect(pairState.cdpReady) {
+        if (pairState.cdpReady && !cdpConnectedHandled) {
+            cdpConnectedHandled = true
+            io.github.mangi.eta.wbcheckin.WbCaptureSession.setDrawerOpen(true)
+            onBack()
+        }
+        if (!pairState.cdpReady) cdpConnectedHandled = false
     }
     // 断线回落：进入页面即检查，之后每 5 秒巡检；forward/9222 断了就把状态置回未就绪。
     LaunchedEffect(Unit) {
@@ -243,11 +251,6 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                             if (!bgHealth.notificationGranted && android.os.Build.VERSION.SDK_INT >= 33) {
                                 TextButton("开通知", onClick = {
                                     notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }, colors = ButtonDefaults.textButtonColors())
-                            }
-                            if (bgHealth.batteryOptimized) {
-                                TextButton("电池设置", onClick = {
-                                    io.github.mangi.eta.wbcheckin.WbSettingsNavigator.openBatteryOptimization(context)
                                 }, colors = ButtonDefaults.textButtonColors())
                             }
                             TextButton("应用设置", onClick = {
@@ -388,43 +391,11 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                     when {
                         pairState.paired -> {
                             Text(
-                                if (pairState.forwardReady) "ADB 已连接 · CDP 通道已就绪（9222）" else pairState.message,
-                                fontSize = 13.sp, color = if (pairState.forwardReady) StatusSuccess else Color(0xFFE5484D))
-                            if (pairState.forwardDetail.isNotEmpty()) {
-                                Text(pairState.forwardDetail, fontSize = 11.sp,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
-                            }
-                            if (pairState.connectAddress.isNotEmpty()) {
-                                Text(
-                                    pairState.connectAddress,
-                                    fontSize = 12.sp, color = Color(0xFF2F6FEB),
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        copy(pairState.connectAddress, "CDP 地址")
-                                    }.padding(4.dp),
-                                )
-                            }
-                            Text(
-                                if (pairState.cdpReady) "CDP 已连通 · ${pairState.cdpPages} 个页面（抓包工具可直接用）"
-                                else "正在自动监测 Kimi：打开浏览器并访问任意网页即会自动识别，无需重新配对",
-                                fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                if (pairState.cdpReady) "已连接 · ${pairState.cdpPages} 个页面，点右上角抓包图标选择网页"
+                                else "已连接 · 等待打开 Kimi 浏览器",
+                                fontSize = 13.sp,
+                                color = if (pairState.cdpReady) StatusSuccess else Color(0xFFE5484D),
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton("检测 CDP", onClick = {
-                                    scope.launch { adb.probeCdp() }
-                                }, colors = ButtonDefaults.textButtonColors())
-                                TextButton("自检 adb", onClick = {
-                                    scope.launch {
-                                        val r = io.github.mangi.eta.wbcheckin.WbAdbBridge(context).selfTest()
-                                        dialogMessage = when (r) {
-                                            is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Ok ->
-                                                "adb 自检通过\n${r.output.take(200)}"
-                                            is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Err ->
-                                                "adb 自检失败\n${r.message.take(300)}"
-                                        }
-                                    }
-                                }, colors = ButtonDefaults.textButtonColors())
-                            }
                         }
                         pairState.failed -> Text(pairState.message, fontSize = 12.sp,
                             color = Color(0xFFE5484D))
@@ -433,45 +404,9 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                         adbMsg.isNotEmpty() -> Text(adbMsg, fontSize = 12.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!pairState.paired) {
-                            TextButton("自检 adb 二进制", onClick = {
-                                scope.launch {
-                                    val r = io.github.mangi.eta.wbcheckin.WbAdbBridge(context).selfTest()
-                                    dialogMessage = when (r) {
-                                        is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Ok ->
-                                            "adb 自检通过\n${r.output.take(200)}"
-                                        is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Err ->
-                                            "adb 自检失败\n${r.message.take(300)}"
-                                    }
-                                }
-                            }, colors = ButtonDefaults.textButtonColors())
-                        }
-                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
-        }
-
-        // ===== CDP MCP 按需开关（默认关，省电） =====
-        item(key = "mcp") {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("抓包工具(CDP)", fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f))
-                    TextButton(if (mcpOn) "关闭" else "开启", onClick = {
-                        scope.launch {
-                            val app = context.applicationContext as? EtaApp
-                            if (mcpOn) {
-                                app?.stopWbMcp()
-                                mcpOn = false
-                            } else if (app?.startWbMcp() == true) {
-                                mcpOn = true // 已自动注册到 ETA MCP 列表，无需手动复制地址
-                            }
-                        }
-                    }, colors = ButtonDefaults.textButtonColors())
-                }
-            }
         }
 
         // ===== 局域网 API：把本机 WorkBuddy 暴露给同 Wi-Fi 的其它 Agent =====
