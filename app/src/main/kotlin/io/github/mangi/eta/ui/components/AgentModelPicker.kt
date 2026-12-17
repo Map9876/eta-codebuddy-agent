@@ -543,9 +543,9 @@ private fun NewConversationModelPill(
                 fontWeight = FontWeight.Medium,
             ),
             color = MiuixTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 180.dp),
+            // 顶栏胶囊完整展示「模型名 · 费率」，允许换行，不再单行截断。
+            softWrap = true,
+            modifier = Modifier.widthIn(max = 240.dp),
         )
         if (showChevron) {
             Spacer(modifier = Modifier.width(2.dp))
@@ -569,7 +569,7 @@ private fun ModelSubtitleRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = 1.dp).widthIn(max = 180.dp),
+        modifier = Modifier.padding(top = 1.dp).widthIn(max = 260.dp),
     ) {
         ModelBrandMark(
             modelId = selected?.modelId,
@@ -577,7 +577,7 @@ private fun ModelSubtitleRow(
             size = 11.dp,
         )
         Spacer(modifier = Modifier.width(4.dp))
-        // 模型名可伸缩并省略；chevron 无论名字多长都固定占位、不被挤出（用户靠它感知可点击）。
+        // 完整展示「模型名 · 费率」；chevron 固定占位不被挤出（用户靠它感知可点击）。
         Text(
             text = modelName,
             style = MiuixTheme.textStyles.footnote2.copy(
@@ -585,8 +585,7 @@ private fun ModelSubtitleRow(
                 lineHeight = 14.sp,
             ),
             color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = true,
             modifier = Modifier.weight(1f, fill = true),
         )
         if (showChevron) {
