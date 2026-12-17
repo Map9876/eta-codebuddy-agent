@@ -6,7 +6,8 @@
  * 用法：
  *   export RELAY_TOKEN='<与手机相同的密钥>'
  *   export RELAY_HOST='https://rc5hgzpc8u-7892.cnb.run'   # CNB 动态域名（host 动态获取）
- *   node agent_ctl.js deeplink                # 生成 eta://connect deeplink（含 host/token）
+ *   node agent_ctl.js deeplink                # 生成 eta://connect deeplink（含 host/一次性配对码）
+ *   node agent_ctl.js panel                   # 打印网页面板地址（点按钮一键拉起 App，前端零密钥）
  *   node agent_ctl.js ping                    # 存活
  *   node agent_ctl.js send "你好"             # 发消息给当前对话
  *   node agent_ctl.js read                    # 读最近输出
@@ -48,6 +49,13 @@ async function deeplink() {
   console.log('把上面链接在手机浏览器打开（或 adb shell am start -a android.intent.action.VIEW -d \'<链接>\'）');
 }
 
+function panelUrl() {
+  if (!HOST) { console.error('set RELAY_HOST'); process.exit(1); }
+  const key = process.env.PANEL_KEY ? `?key=${encodeURIComponent(process.env.PANEL_KEY)}` : '';
+  console.log(`${HOST}/panel${key}`);
+  console.log('浏览器打开上面的面板，点「连接手机」即可一键拉起 App 完成配对（前端不接触密钥）。');
+}
+
 async function cmd(body) {
   if (!HOST) { console.error('set RELAY_HOST'); process.exit(1); }
   const id = crypto.randomUUID();
@@ -72,6 +80,7 @@ async function cmd(body) {
   const [action, ...rest] = process.argv.slice(2);
   switch (action) {
     case 'deeplink': deeplink(); break;
+    case 'panel': panelUrl(); break;
     case 'ping': await cmd({ action: 'ping' }); break;
     case 'send': await cmd({ action: 'chat.send', params: { text: rest.join(' ') } }); break;
     case 'read': await cmd({ action: 'chat.read' }); break;

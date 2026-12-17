@@ -166,37 +166,48 @@ internal class WbAdbConnector(private val context: Context) {
     }
 
     /**
-     * 健康检查：9222 的 adb forward 是否还在、CDP 是否还连得上。
-     * 断了就把 forwardReady/cdpReady 置回 false，避免 UI 一直显示旧的成功状态。
+     * 健康检查：只判断「浏览器有没有页面」，绝不再用 adb listForwards 判断通道。
+     *
+     * 关键修复（用户实测）：无线调试的 adb connect 端口会随系统变化，listForwards
+     * 连的是旧端口（如 localhost:38469），失败就误判成"通道断开→请重新配对"。
+     * 但用户其实配对好了、只是没打开 Kimi。配对状态一旦成功就必须一直保持信任，
+     * 没页面只说明浏览器还没开网页 -> 提示等待并自动监测，绝不提示重连 ADB。
      */
     suspend fun healthCheck(): PairState = withContext(Dispatchers.IO) {
         val cur = _pairState.value
-        if (!cur.paired && !cur.forwardReady && cur.cdpPages < 0) return@withContext cur
-        val bridge = WbAdbBridge(context)
-        val fwAlive = bridge.isAvailable() && runCatching {
-            val r = bridge.listForwards()
-            r is WbAdbBridge.Result.Ok && r.output.contains("9222")
-        }.getOrDefault(false)
+        if (!cur.paired) return@withContext cur // 没配对过才需要引导，配对后永不回退
         val pages = CdpCapture().listPages()
-        val alive = fwAlive || pages.isNotEmpty()
-        val next = if (!alive) {
+        val next = if (pages.isNotEmpty()) {
             cur.copy(
-                forwardReady = false,
-                cdpReady = false,
-                cdpPages = -1,
-                message = "CDP 通道已断开（forward/9222 不可用），请重新配对",
+                forwardReady = true,
+                cdpReady = true,
+                cdpPages = pages.size,
+                message = "CDP 已连通",
             )
         } else {
-            cur.copy(cdpPages = pages.size, cdpReady = pages.isNotEmpty())
+            // 9222 没页面 = 浏览器没打开网页，不是通道断开。保持配对/forward 状态。
+            cur.copy(
+                forwardReady = true,
+                cdpReady = false,
+                cdpPages = 0,
+                message = "已连接，等待 Kimi 打开浏览器（自动监测中）",
+            )
         }
         _pairState.value = next
         next
     }
 
-    /** 配对成功后自动探测本机 9222 CDP 端口是否就绪、列出页面数。 */
+    /** 探测本机 9222 CDP 页面：纯粹更新页面数，不动配对/forward 状态。 */
     suspend fun probeCdp(): PairState = withContext(Dispatchers.IO) {
         val pages = CdpCapture().listPages()
-        val next = _pairState.value.copy(cdpPages = pages.size, cdpReady = pages.isNotEmpty())
+        val cur = _pairState.value
+        val next = cur.copy(
+            cdpPages = pages.size,
+            cdpReady = pages.isNotEmpty(),
+            forwardReady = true,
+            message = if (pages.isNotEmpty()) "CDP 已连通"
+                      else "已连接，等待 Kimi 打开浏览器（自动监测中）",
+        )
         _pairState.value = next
         next
     }

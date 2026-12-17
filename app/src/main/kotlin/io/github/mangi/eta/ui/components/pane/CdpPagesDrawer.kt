@@ -7,6 +7,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,14 +67,22 @@ internal fun CdpPagesDrawer(
 
     fun refresh() {
         scope.launch {
-            hint = "正在读取 9222 页面…"
             val list = CdpCapture(host, port).listPages()
             pages.clear(); pages.addAll(list)
-            hint = if (list.isEmpty()) "无页面：请用 Kimi 打开网页并确认远程调试开启" else ""
+            hint = if (list.isEmpty()) {
+                "尚未检测到浏览器页面。请打开 Kimi 浏览器并访问任意网页，本页会自动识别，无需重新配对 ADB。"
+            } else ""
         }
     }
 
-    LaunchedEffect(open) { if (open) refresh() }
+    // 打开期间每 3 秒自动监测一次：Kimi 一打开网页，列表会自动出现，不用手动刷新/重连。
+    LaunchedEffect(open) {
+        if (!open) return@LaunchedEffect
+        while (open) {
+            refresh()
+            kotlinx.coroutines.delay(3_000)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // 可见的右边缘抓手：默认显示，点开抽屉；也从右向左滑打开。
@@ -135,7 +144,50 @@ internal fun CdpPagesDrawer(
                     }
                     Text("刷新", fontSize = 13.sp, color = Color(0xFF2F6FEB),
                         modifier = Modifier.padding(horizontal = 12.dp).clickable { refresh() })
-                    if (hint.isNotEmpty()) {
+                    if (pages.isEmpty()) {
+                        // 空状态：直接引导去浏览器操作，并给出抓包控制按钮。
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                "请打开 Kimi 浏览器抓包",
+                                fontSize = 15.sp, color = Color(0xFF2F6FEB),
+                            )
+                            Text(
+                                "1. 打开 Kimi 并访问目标网页\n2. 列表会自动出现（每 3 秒监测）\n3. 点页面填入对话，点发送即可让 AI 分析",
+                                fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                lineHeight = 18.sp,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF2F9E44))
+                                        .clickable {
+                                            io.github.mangi.eta.wbcheckin.WbCaptureSession.showButtons()
+                                            Toast.makeText(context, "抓包按钮已显示在对话输入框上方", Toast.LENGTH_SHORT).show()
+                                            open = false
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                ) { Text("开始抓包", fontSize = 13.sp, color = Color.White) }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFFE5484D))
+                                        .clickable {
+                                            io.github.mangi.eta.wbcheckin.WbCaptureSession.hideButtons()
+                                            Toast.makeText(context, "抓包已结束", Toast.LENGTH_SHORT).show()
+                                            open = false
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                ) { Text("结束抓包", fontSize = 13.sp, color = Color.White) }
+                            }
+                            if (hint.isNotEmpty()) {
+                                Text(hint, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            }
+                        }
+                    } else if (hint.isNotEmpty()) {
                         Text(hint, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(12.dp))
                     }

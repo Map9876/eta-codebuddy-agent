@@ -149,15 +149,15 @@ class WbPairingService : Service() {
 
             val state = connector.establishBridge(pairPort, code, connectPort)
             notifyResult(
-                if (state.forwardReady) "✅ CDP 通道就绪 · 127.0.0.1:9222（浏览器需已开远程调试）"
-                else "⚠️ ${state.message} · ${state.forwardDetail.takeLast(160)}"
+                if (state.forwardReady) "CDP 通道就绪 · 127.0.0.1:9222（浏览器需已开远程调试）"
+                else "${state.message} · ${state.forwardDetail.takeLast(160)}"
             )
             // 探测浏览器页面：0 个页面说明浏览器没开远程调试或未打开网页。
             connector.probeCdp()
             notifyResult(
                 if (WbAdbConnector.pairState.value.cdpReady)
-                    "✅ CDP 已连通 · 抓包工具可用（${WbAdbConnector.pairState.value.cdpPages} 个页面）"
-                else "⚠️ 9222 已转发但无页面：请用 Kimi 打开网页并确认远程调试开启"
+                    "CDP 已连通 · 抓包工具可用（${WbAdbConnector.pairState.value.cdpPages} 个页面）"
+                else "已连接 · 等待 Kimi 打开浏览器，打开后会自动识别（无需重新配对）"
             )
         }
     }

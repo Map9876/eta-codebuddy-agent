@@ -76,6 +76,8 @@ import io.github.mangi.eta.ui.IncomingShareRequest
 import io.github.mangi.eta.ui.screens.settings.SettingsScreen
 import io.github.mangi.eta.ui.components.ChatImagePreviewHost
 import io.github.mangi.eta.ui.components.DialogActions
+import io.github.mangi.eta.ui.components.WbTrustHostDialog
+import io.github.mangi.eta.wbcheckin.WbTrustedHosts
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
 import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.components.pane.rememberConversationPaneState
@@ -524,15 +526,21 @@ fun AgentAppRoot(
     }
 
     // 远程 Agent 控制（eta://connect）：deeplink 只带 host + 一次性配对码，不含密钥。
-    // 手机用配对码去服务端 exchange 出会话 token，存 Android Keystore，前端 URL 永远拿不到密钥。
+    // 首次信任（TOFU）：陌生域名弹确认框（显示域名+TLS 证书指纹），确认后存信任库；
+    // 之后同域名且指纹一致静默直连；证书指纹变化视为危险，重新确认。
     val remoteClient = remember { mutableStateOf<io.github.mangi.eta.wbcheckin.WbRemoteClient?>(null) }
-    LaunchedEffect(remoteConnect) {
-        val rc = remoteConnect ?: return@LaunchedEffect
+    val trustedHosts = remember { WbTrustedHosts(context) }
+    // 待用户确认的连接：host（已规范化）、一次性配对码、TLS 证书指纹（可能为 null）。
+    var pendingTrust by remember {
+        mutableStateOf<Triple<String, String, String?>?>(null)
+    }
+
+    suspend fun connectRemote(host: String, pairCode: String) {
         remoteClient.value?.stop()
-        val token = io.github.mangi.eta.wbcheckin.WbRemoteClient.exchangeToken(rc.host, rc.pairCode)
+        val token = io.github.mangi.eta.wbcheckin.WbRemoteClient.exchangeToken(host, pairCode)
         if (token == null) {
             Toast.makeText(context, "配对失败：配对码无效或已过期（5 分钟内有效）", Toast.LENGTH_LONG).show()
-            return@LaunchedEffect
+            return
         }
         val keyStore = io.github.mangi.eta.wbcheckin.WbRemoteKeyStore(context)
         keyStore.saveToken(token) // 会话 token 存 Keystore，不进 deeplink/前端
@@ -557,12 +565,40 @@ fun AgentAppRoot(
                 else -> org.json.JSONObject().put("ok", false).put("error", "unknown_action").toString()
             }
         }
-        val client = io.github.mangi.eta.wbcheckin.WbRemoteClient(rc.host, token, handler)
+        val client = io.github.mangi.eta.wbcheckin.WbRemoteClient(host, token, handler)
         remoteClient.value = client
         client.start()
-        Toast.makeText(context, "已连接到服务器 ${rc.host}（密钥已从配对码安全获取）", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "已连接到 $host（会话密钥已从配对码安全获取）", Toast.LENGTH_LONG).show()
+    }
+
+    LaunchedEffect(remoteConnect) {
+        val rc = remoteConnect ?: return@LaunchedEffect
+        val host = WbTrustedHosts.normalize(rc.host)
+        // 探测服务端 TLS 证书指纹（不影响配对码有效性）。
+        val fingerprint = io.github.mangi.eta.wbcheckin.WbRemoteClient.probeCertFingerprint(host)
+        if (trustedHosts.matches(host, fingerprint ?: "")) {
+            // 已信任且指纹一致 -> 静默直连（零摩擦）。
+            connectRemote(host, rc.pairCode)
+        } else {
+            // 首次或证书变更 -> 弹信任确认，由用户决定。
+            pendingTrust = Triple(host, rc.pairCode, fingerprint)
+        }
     }
     DisposableEffect(Unit) { onDispose { remoteClient.value?.stop() } }
+
+    WbTrustHostDialog(
+        show = pendingTrust != null,
+        host = pendingTrust?.first ?: "",
+        certFingerprint = pendingTrust?.third,
+        onCancel = { pendingTrust = null },
+        onTrust = {
+            pendingTrust?.let { (host, pairCode, fingerprint) ->
+                if (!fingerprint.isNullOrBlank()) trustedHosts.trust(host, fingerprint)
+                pendingTrust = null
+                uiScope.launch { connectRemote(host, pairCode) }
+            }
+        },
+    )
 
     fun removeConversationFromProject(conversation: ConversationSummaryUi) {
         agentState.moveConversationsToProject(listOf(conversation.id), null)

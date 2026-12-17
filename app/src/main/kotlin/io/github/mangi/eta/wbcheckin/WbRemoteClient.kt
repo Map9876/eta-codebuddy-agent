@@ -11,6 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
@@ -84,6 +85,22 @@ internal class WbRemoteClient(
     }
 
     companion object {
+        /**
+         * 探测 host 的 TLS 证书指纹（叶证书 DER 的 SHA-256，冒号分隔大写 hex）。
+         * 用于 TOFU 信任确认：首次连接显示给用户核对，之后比对是否变化。
+         * 返回 null 表示无法取得（非 HTTPS / 网络失败 / 无证书）。
+         */
+        suspend fun probeCertFingerprint(host: String): String? = withContext(Dispatchers.IO) {
+            val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).build()
+            val url = "${WbTrustedHosts.normalize(host)}/health"
+            val req = Request.Builder().url(url).head().build()
+            client.newCall(req).execute().use { resp ->
+                val cert = resp.handshake?.peerCertificates?.firstOrNull() ?: return@withContext null
+                val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+                return@withContext digest.joinToString(":") { "%02X".format(it) }
+            }
+        }
+
         /**
          * 用一次性配对码换取会话 token（前端 URL 不携带密钥）。
          * @param host 中继域名（来自 deeplink 的 host 参数，可公开）

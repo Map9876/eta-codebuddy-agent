@@ -39,7 +39,30 @@ curl "$RELAY_HOST/health"   # {"ok":true}
 
 把中继做成常驻（环境重启后自愈）：可加入 `start-services.sh` 或 `keep_alive.sh`。
 
-## 手机端连接
+## 一键配对（网页面板，前端零密钥）
+
+中继自带一个网页面板：浏览器打开 → 点"连接手机" → 自动拉起 App 完成配对，**不用手输配对码**。
+
+```bash
+# 面板地址（在浏览器打开）
+RELAY_HOST="$RELAY_HOST" node agent_ctl.js panel
+# https://<env>-7893.cnb.run/panel
+
+# 可选：给面板加访问口令，避免任何人打开公开域名就能生成配对码
+PANEL_KEY='<你的面板口令>' RELAY_TOKEN='<同上>' PORT=7893 HOST=0.0.0.0 node agent-relay.js
+# 面板地址带 key：https://<env>-7893.cnb.run/panel?key=<你的面板口令>
+```
+
+面板点击时：服务端用内部 token 签发一次性配对码 + deeplink，**前端全程不接触密钥**。前端只拿到 `eta://connect?host=...&pair=<一次性码>` 并拉起 App。
+
+App 端信任模型（首次信任 TOFU）：
+- 首次连接陌生域名：弹确认框，显示完整域名 + TLS 证书指纹 + "对话记录会发送给此域名"警告；点"信任并连接"后记住 host+指纹。
+- 之后同域名且证书指纹一致：静默直连，零操作。
+- 域名不变但证书指纹变了（域名被接管/中间人）：重新弹确认，不静默放行。
+
+面板文件：`relay/panel.html`（纯静态，图标用内联 SVG 自绘，无 emoji）。
+
+## 手机端连接（命令行备用）
 
 控制端生成 deeplink（**不含密钥**，只有 host + 一次性配对码）：
 ```bash
@@ -47,7 +70,7 @@ RELAY_TOKEN='<同上>' RELAY_HOST="$RELAY_HOST" node agent_ctl.js deeplink
 # eta://connect?host=https%3A%2F%2F...cnb.run&pair=<一次性码>
 ```
 
-把链接在手机浏览器打开（或 `adb shell am start -a android.intent.action.VIEW -d '<链接>'`）。App 用配对码去服务端 exchange 出会话 token 存 Android Keystore，弹出"已连接到服务器（密钥已从配对码安全获取）"即成功。
+把链接在手机浏览器打开（或 `adb shell am start -a android.intent.action.VIEW -d '<链接>'`）。App 用配对码去服务端 exchange 出会话 token 存 Android Keystore；首次会先弹信任确认，之后静默连接。
 
 **为什么 deeplink 不带 token（安全关键）**：
 - token 放在 URL 里会进浏览器历史/剪贴板/截图，前端 JS 用 `location.href` 就能读到——那就谈不上"前端什么都访问不了"。

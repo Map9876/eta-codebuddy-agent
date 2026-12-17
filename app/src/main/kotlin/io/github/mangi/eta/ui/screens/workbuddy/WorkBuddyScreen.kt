@@ -355,7 +355,7 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                         Spacer(Modifier.width(6.dp))
                         Text("无线调试", fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f))
-                        TextButton(if (pairState.paired) "重新配对" else "开启 ADB 配对", onClick = {
+                        TextButton(if (pairState.paired) "更换设备" else "开启 ADB 配对", onClick = {
                             WbAdbConnector.resetPairState()
                             adbMsg = ""
                             // 一步式：先起配对服务监听，再直接跳系统无线调试页并聚焦开关。
@@ -372,7 +372,7 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                     when {
                         pairState.paired -> {
                             Text(
-                                if (pairState.forwardReady) "✅ adb forward 9222 已就绪" else "⚠️ ${pairState.message}",
+                                if (pairState.forwardReady) "ADB 已连接 · CDP 通道已就绪（9222）" else pairState.message,
                                 fontSize = 13.sp, color = if (pairState.forwardReady) StatusSuccess else Color(0xFFE5484D))
                             if (pairState.forwardDetail.isNotEmpty()) {
                                 Text(pairState.forwardDetail, fontSize = 11.sp,
@@ -390,7 +390,7 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                             }
                             Text(
                                 if (pairState.cdpReady) "CDP 已连通 · ${pairState.cdpPages} 个页面（抓包工具可直接用）"
-                                else "9222 已转发但无页面：请用 Kimi 打开网页并确认远程调试开启",
+                                else "正在自动监测 Kimi：打开浏览器并访问任意网页即会自动识别，无需重新配对",
                                 fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -410,7 +410,7 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                                 }, colors = ButtonDefaults.textButtonColors())
                             }
                         }
-                        pairState.failed -> Text("❌ ${pairState.message}", fontSize = 12.sp,
+                        pairState.failed -> Text(pairState.message, fontSize = 12.sp,
                             color = Color(0xFFE5484D))
                         pairState.message.isNotEmpty() -> Text(pairState.message, fontSize = 12.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
