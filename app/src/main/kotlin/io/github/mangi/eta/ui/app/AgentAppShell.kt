@@ -107,6 +107,7 @@ internal fun AgentAppShell(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
+    onExportCurrentChat: () -> Unit = {},
     onSelectConversation: (String) -> Unit,
     onConversationTogglePin: (ConversationSummaryUi) -> Unit,
     onConversationRename: (ConversationSummaryUi) -> Unit,
@@ -182,6 +183,7 @@ internal fun AgentAppShell(
                         onNewConversation = onHomeNewConversationInContext ?: onNewConversation,
                         onOpenTerminal = onOpenTerminal,
                         onOpenBrowser = onOpenBrowser,
+                        onExportCurrentChat = onExportCurrentChat,
                         homeTitle = homeTitle,
                         homeCharacter = homeCharacter,
                         homeModelPickerState = homeModelPickerState,
@@ -272,6 +274,7 @@ private fun AgentTopBar(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
+    onExportCurrentChat: () -> Unit,
     homeTitle: String?,
     homeCharacter: RoleplayChatUi?,
     homeModelPickerState: AgentModelPickerUiState?,
@@ -290,6 +293,7 @@ private fun AgentTopBar(
             onNewConversation = onNewConversation,
             onOpenTerminal = onOpenTerminal,
             onOpenBrowser = onOpenBrowser,
+            onExportCurrentChat = onExportCurrentChat,
             onEditCurrentProject = onEditCurrentProject,
         ) { topBarBackdrop ->
             AgentTopBarChatHeader(
@@ -324,6 +328,7 @@ private fun HomeTopBar(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
+    onExportCurrentChat: () -> Unit,
     onEditCurrentProject: (() -> Unit)? = null,
     centerContent: @Composable (Backdrop?) -> Unit,
 ) {
@@ -404,6 +409,7 @@ private fun HomeTopBar(
                 onNewConversation = onNewConversation,
                 onOpenTerminal = onOpenTerminal,
                 onOpenBrowser = onOpenBrowser,
+                onExportCurrentChat = onExportCurrentChat,
                 onEditCurrentProject = onEditCurrentProject,
             )
         }
@@ -417,6 +423,7 @@ private fun TopBarOverflowMenu(
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
+    onExportCurrentChat: () -> Unit,
     onEditCurrentProject: (() -> Unit)? = null,
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -503,6 +510,14 @@ private fun TopBarOverflowMenu(
                     onClick = {
                         showMenu = false
                         onOpenBrowser()
+                    },
+                )
+                GlassPopupItem(
+                    text = "md",
+                    icon = rememberSymbolVector(MiuixIcons.Symbol.Edit),
+                    onClick = {
+                        showMenu = false
+                        onExportCurrentChat()
                     },
                 )
                 if (hasSpeechPlayback) {

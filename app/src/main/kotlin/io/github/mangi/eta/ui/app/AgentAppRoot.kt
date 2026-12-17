@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import androidx.core.content.FileProvider
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -378,6 +379,37 @@ fun AgentAppRoot(
             }
         }
     }
+    // 顶栏「md」：导出当前对话为 txt 并弹出系统分享面板。
+    fun exportCurrentChatAndShare() {
+        val id = agentState.conversationPaneState.selectedConversationId
+        uiScope.launch {
+            val markdown = if (id != null) agentState.exportConversationMarkdown(id) else null
+            if (markdown == null) {
+                Toast.makeText(context, resources.getString(R.string.conversation_export_failed), Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            try {
+                val dir = java.io.File(context.filesDir, "exports").apply { mkdirs() }
+                val safeName = (agentState.currentConversationTitle ?: "chat")
+                    .replace(Regex("[\\\\/:*?\"<>|\\p{C}]"), "")
+                    .replace(Regex("\\s+"), " ")
+                    .trim().take(40).ifBlank { "chat" }
+                val file = java.io.File(dir, "$safeName.txt")
+                withContext(Dispatchers.IO) { file.writeText(markdown, Charsets.UTF_8) }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, safeName)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(send, "分享对话").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Throwable) {
+                Toast.makeText(context, resources.getString(R.string.conversation_export_failed), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(Unit) {
@@ -528,6 +560,7 @@ fun AgentAppRoot(
             onNewConversation = { createConversation() },
             onOpenTerminal = { openTerminal(currentProject) },
             onOpenBrowser = { openConversationBrowser() },
+            onExportCurrentChat = { exportCurrentChatAndShare() },
             onSelectConversation = { conversationId -> selectConversation(conversationId) },
             onConversationTogglePin = { conversation ->
                 agentState.toggleConversationPin(conversation.id)
