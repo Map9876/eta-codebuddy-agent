@@ -1350,7 +1350,9 @@ internal fun AgentChatBottomBar(
                         .padding(top = 12.dp, start = 14.dp, end = 14.dp, bottom = 10.dp),
                 ) {
                     // 程序化抓包圆按钮（MCP cdp_capture action=begin/end 控制显隐）
-                    CaptureFloatingButtons()
+                    CaptureFloatingButtons(
+                        onNeedPick = { io.github.mangi.eta.wbcheckin.WbCaptureSession.setDrawerOpen(true) },
+                    )
                     AgentChatInputBar(
                         input = input,
                         isCompacting = isCompacting,

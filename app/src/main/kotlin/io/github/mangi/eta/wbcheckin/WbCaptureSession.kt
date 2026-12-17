@@ -1,70 +1,120 @@
 package io.github.mangi.eta.wbcheckin
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * 抓包会话：右侧页面栏、对话页圆按钮、MCP tool 三方共享的单一状态源。
+ * 抓包会话（对话式订阅）：
+ *  选网页 -> 点绿色"开始抓包" -> [订阅 Network.enable 持续记录] -> 用户去浏览器操作 ->
+ *  回来点红色"结束并分析" -> 取这段真实操作产生的请求+DOM -> 作为消息发给 Agent 分析。
  *
- * 流程（去文字、纯图标 UI）：连接 -> 选网页 -> 抓包 -> 结果直接作为消息发给 Agent。
+ * 侧栏、对话页圆按钮、MCP tool 三方共享这一状态源。
  */
 internal object WbCaptureSession {
-    data class PageRef(val title: String, val url: String)
+    data class PageRef(val title: String, val url: String, val browser: String = "")
 
     data class State(
-        val buttonsVisible: Boolean = false,   // MCP action=begin/end 控制的兼容显示
-        val connected: Boolean = false,        // 9222 是否已连上（有页面）
+        val buttonsVisible: Boolean = false,  // MCP begin/end 控制的圆按钮显隐
+        val connected: Boolean = false,
         val pageCount: Int = 0,
-        val selected: PageRef? = null,         // 当前选中的网页
-        val capturing: Boolean = false,
-        val drawerOpen: Boolean = false,       // 右侧抓包抽屉开关（由右上角顶栏图标控制）
+        val selected: PageRef? = null,      // 选中的网页（抓包目标）
+        val subscribing: Boolean = false,   // 正在订阅（用户去浏览器操作）
+        val capturing: Boolean = false,     // 兼容旧字段
+        val drawerOpen: Boolean = false,
         val lastResult: String = "",
-        // 抓完立即把结果作为一条用户消息发给 Agent（深度结合，不用手点发送）
+        // 抓完立即作为一条用户消息发给 Agent
         val sendToAgent: String = "",
     )
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
 
-    fun showButtons() { _state.value = _state.value.copy(buttonsVisible = true) }
-    fun hideButtons() { _state.value = _state.value.copy(buttonsVisible = false, capturing = false) }
-    fun setCapturing(v: Boolean) { _state.value = _state.value.copy(capturing = v) }
-    fun setResult(text: String) { _state.value = _state.value.copy(lastResult = text, capturing = false) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var cdp: CdpCapture? = null
+    private var subscription: CdpCapture.Subscription? = null
 
-    /** 连接状态 + 页面数（探测结果）。 */
     fun setConnection(connected: Boolean, pageCount: Int) {
         _state.value = _state.value.copy(connected = connected, pageCount = pageCount)
     }
 
-    /** 选中的一个网页。 */
-    fun selectPage(title: String, url: String) {
-        _state.value = _state.value.copy(selected = PageRef(title, url))
+    fun selectPage(title: String, url: String, browser: String = "") {
+        _state.value = _state.value.copy(selected = PageRef(title, url, browser))
     }
 
     fun setDrawerOpen(v: Boolean) { _state.value = _state.value.copy(drawerOpen = v) }
     fun toggleDrawer() { _state.value = _state.value.copy(drawerOpen = !_state.value.drawerOpen) }
+    fun setCapturing(v: Boolean) { _state.value = _state.value.copy(capturing = v) }
+    fun showButtons() { _state.value = _state.value.copy(buttonsVisible = true) }
+    fun hideButtons() { _state.value = _state.value.copy(buttonsVisible = false, subscribing = false) }
 
-    /** 抓包完成：存结果并把文本放进 sendToAgent 供 UI 发一条消息给 Agent。 */
-    fun finishCapture(result: String, autoSend: Boolean) {
-        _state.value = _state.value.copy(
-            lastResult = result,
-            capturing = false,
-            sendToAgent = if (autoSend) result else "",
-        )
+    /** 开始订阅：对选中页 Network.enable 持续记录（不主动 reload）。返回结果供调用方提示。 */
+    suspend fun startCapture(): Boolean = withContext(Dispatchers.IO) {
+        val sel = _state.value.selected ?: return@withContext false
+        val engine = CdpCapture()
+        // 用 URL 精确定位选中页（列表可能刷新，id 会变）
+        val pages = engine.listPages()
+        val target = pages.firstOrNull { it.url == sel.url || it.url.contains(sel.url) || sel.url.contains(it.url) }
+            ?: pages.firstOrNull()
+            ?: return@withContext false
+        subscription?.let { runCatching { it.stop() } }
+        subscription = engine.subscribe(target)
+        cdp = engine
+        _state.value = _state.value.copy(subscribing = true, selected = sel.copy(url = target.url))
+        true
     }
 
-    /** UI 消费 sendToAgent 后清空，避免重复发送。 */
+    /** 结束订阅：取这段操作的请求+DOM，生成分析消息发给 Agent。 */
+    suspend fun stopCapture(autoSend: Boolean = true): String = withContext(Dispatchers.IO) {
+        val sub = subscription
+        subscription = null
+        val prompt = if (sub != null) {
+            val res = sub.stop()
+            buildAnalysisPrompt(res)
+        } else {
+            "抓包结束（未捕获到网络请求）。"
+        }
+        _state.value = _state.value.copy(
+            subscribing = false,
+            capturing = false,
+            lastResult = prompt,
+            sendToAgent = if (autoSend) prompt else "",
+        )
+        prompt
+    }
+
+    /** 直接抓一次（固定窗口），用于没走订阅的兼容路径。 */
+    suspend fun captureOnce(captureMs: Long = 6_000): String = withContext(Dispatchers.IO) {
+        val sel = _state.value.selected
+        val engine = CdpCapture()
+        val pages = engine.listPages()
+        val target = if (sel != null) pages.firstOrNull { it.url == sel.url || sel.url.contains(it.url) } ?: pages.firstOrNull()
+                     else pages.firstOrNull()
+        if (target == null) {
+            _state.value = _state.value.copy(connected = false, pageCount = 0)
+            return@withContext ""
+        }
+        val res = engine.capture(target, captureMs)
+        val prompt = buildAnalysisPrompt(res)
+        _state.value = _state.value.copy(lastResult = prompt, sendToAgent = prompt)
+        prompt
+    }
+
     fun consumeSendToAgent(): String {
         val v = _state.value.sendToAgent
         if (v.isNotEmpty()) _state.value = _state.value.copy(sendToAgent = "")
         return v
     }
 
-    /** 抓包结果 -> 发给 Agent 的消息：带明确的分析指令，Agent 收到即分析。 */
+    /** 抓包结果 -> 发给 Agent 的消息：带明确分析指令。 */
     fun buildAnalysisPrompt(res: CdpCapture.CaptureResult): String = buildString {
         append("请分析刚抓取的网页（网络请求 + DOM），说明网站结构、关键接口、以及可复刻的要点：\n")
         append("页面：${res.page.url}\n网络请求 ${res.events.size} 条\n")
-        res.events.take(40).forEach { e -> append("${e.method} ${e.status} ${e.url}\n") }
-        if (res.domSnippet.isNotBlank()) append("\nDOM:\n${res.domSnippet.take(3000)}")
+        res.events.take(60).forEach { e -> append("${e.method} ${e.status} ${e.url}\n") }
+        if (res.domSnippet.isNotBlank()) append("\nDOM:\n${res.domSnippet.take(4000)}")
     }
 }

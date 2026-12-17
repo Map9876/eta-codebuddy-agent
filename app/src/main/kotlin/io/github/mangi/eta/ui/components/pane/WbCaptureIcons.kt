@@ -114,6 +114,29 @@ internal fun RemoteStatusIcon(modifier: Modifier, color: Color, connected: Boole
     }
 }
 
+/** 浏览器窗口 + 向右箭头：引导"去浏览器打开网页"。 */
+@Composable
+internal fun BrowserArrowIcon(modifier: Modifier, color: Color) {
+    Canvas(modifier) {
+        val w = size.width; val h = size.height
+        val s = minOf(w, h)
+        // 窗口
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.08f, h * 0.12f),
+            size = androidx.compose.ui.geometry.Size(s * 0.62f, s * 0.56f),
+            cornerRadius = CornerRadius(s * 0.07f),
+            style = Stroke(width = s * 0.06f),
+        )
+        drawLine(color, Offset(w * 0.08f, h * 0.27f), Offset(w * 0.70f, h * 0.27f), strokeWidth = s * 0.05f)
+        // 箭头
+        val ay = h * 0.78f
+        drawLine(color, Offset(w * 0.42f, ay), Offset(w * 0.92f, ay), strokeWidth = s * 0.07f, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.74f, ay - s * 0.12f), Offset(w * 0.92f, ay), strokeWidth = s * 0.07f, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.74f, ay + s * 0.12f), Offset(w * 0.92f, ay), strokeWidth = s * 0.07f, cap = StrokeCap.Round)
+    }
+}
+
 /** 对勾：选中态标记。 */
 @Composable
 internal fun CheckIcon(modifier: Modifier, color: Color) {

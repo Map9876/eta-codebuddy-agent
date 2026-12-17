@@ -318,6 +318,10 @@ fun ConversationSidePaneScaffold(
                                         ),
                                 )
                             }
+                            // 抓包网页右侧栏：作为内容Box的 overlay 子元素（不新增 measurable，避免布局错位）。
+                            if (!blockChatForDrawer) {
+                                CdpPagesDrawer(onPickPage = onPickCdpPage)
+                            }
                         }
                     },
                 ) { measurables, constraints ->

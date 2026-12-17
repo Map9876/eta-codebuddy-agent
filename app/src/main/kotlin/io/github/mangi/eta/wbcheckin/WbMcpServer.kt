@@ -90,32 +90,33 @@ internal class WbMcpServer(private val context: Context) {
         val args = params.optJSONObject("arguments") ?: JSONObject()
         return when (args.optString("action")) {
             "begin" -> {
+                // AI 调起抓包：显示圆按钮 + 打开右侧网页栏，让用户选页/操作（UI 与 AI 同一状态源）。
                 WbCaptureSession.showButtons()
-                toolText("{\"ok\":true,\"msg\":\"对话页已显示开始/结束抓包圆按钮；用户去浏览器操作后点结束，再调用 capture\"}")
+                WbCaptureSession.setDrawerOpen(true)
+                toolText("{\"ok\":true,\"msg\":\"对话页已显示抓包按钮并展开右侧网页栏；用户点选网页后点绿色开始，去浏览器操作，再点红色结束\"}")
             }
             "end" -> {
                 WbCaptureSession.hideButtons()
-                toolText("{\"ok\":true,\"msg\":\"抓包圆按钮已隐藏\"}")
+                WbCaptureSession.setDrawerOpen(false)
+                toolText("{\"ok\":true,\"msg\":\"抓包按钮与网页栏已收起\"}")
             }
             "subscribe_start" -> {
                 val pages = runBlocking { cdp.listPages() }
                 if (pages.isEmpty()) return toolError("未发现页面：确认浏览器开了 9222")
                 val hint = args.optString("page_url")
                 val target = pages.firstOrNull { hint.isNotBlank() && it.url.contains(hint, true) } ?: pages.first()
-                subscription?.let { runBlocking { it.stop() } }
-                subscription = cdp.subscribe(target)
-                toolText("{\"ok\":true,\"msg\":\"已订阅 ${target.url}，现在去浏览器操作，完成后调用 subscribe_stop\"}")
+                WbCaptureSession.selectPage(target.title.ifBlank { target.url }, target.url)
+                WbCaptureSession.setConnection(true, pages.size)
+                WbCaptureSession.showButtons()
+                val ok = runBlocking { WbCaptureSession.startCapture() }
+                if (!ok) return toolError("订阅失败")
+                toolText("{\"ok\":true,\"msg\":\"已订阅 ${target.url}（对话页红色按钮会呼吸提示），现在去浏览器操作，完成后点红色按钮或调用 subscribe_stop\"}")
             }
             "subscribe_stop" -> {
-                val sub = subscription ?: return toolError("没有进行中的订阅")
-                val res = runBlocking { sub.stop() }
-                subscription = null
-                val arr = JSONArray().also { a ->
-                    res.events.take(200).forEach { e ->
-                        a.put(JSONObject().put("method", e.method).put("status", e.status).put("url", e.url))
-                    }
-                }
-                toolText(JSONObject().put("event_count", res.events.size).put("events", arr).toString(2))
+                if (!WbCaptureSession.state.value.subscribing) return toolError("没有进行中的订阅")
+                // autoSend=false：结果作为本次 tool 返回值给 AI，不重复往对话发一条。
+                val result = runBlocking { WbCaptureSession.stopCapture(autoSend = false) }
+                toolText(JSONObject().put("ok", true).put("analysis_prompt", result).toString(2))
             }
             "list" -> {
                 val pages = runBlocking { cdp.listPages() }

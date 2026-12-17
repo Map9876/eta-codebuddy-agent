@@ -135,16 +135,6 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
     LaunchedEffect(pairState.paired) {
         if (pairState.paired && pairState.cdpPages < 0) adb.probeCdp()
     }
-    // CDP 一连通：自动回主页 + 弹出抓包网页抽屉（动画过渡交给导航）。
-    var cdpConnectedHandled by remember { mutableStateOf(false) }
-    LaunchedEffect(pairState.cdpReady) {
-        if (pairState.cdpReady && !cdpConnectedHandled) {
-            cdpConnectedHandled = true
-            io.github.mangi.eta.wbcheckin.WbCaptureSession.setDrawerOpen(true)
-            onBack()
-        }
-        if (!pairState.cdpReady) cdpConnectedHandled = false
-    }
     // 断线回落：进入页面即检查，之后每 5 秒巡检；forward/9222 断了就把状态置回未就绪。
     LaunchedEffect(Unit) {
         while (true) {

@@ -81,7 +81,6 @@ import io.github.mangi.eta.wbcheckin.WbTrustedHosts
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
 import io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.mangi.eta.ui.components.pane.rememberConversationPaneState
-import io.github.mangi.eta.ui.components.pane.CdpPagesDrawer
 import io.github.mangi.eta.ui.layout.DockedConversationPaneMinWidth
 import io.github.mangi.eta.ui.layout.DualPaneDividerWidth
 import io.github.mangi.eta.ui.layout.DualPaneMinWidth
@@ -634,9 +633,6 @@ fun AgentAppRoot(
             }
         },
     )
-
-    // 抓包网页抽屉（独立 Dialog 窗口，不受会话侧栏 Layout 影响）。
-    CdpPagesDrawer()
 
     fun removeConversationFromProject(conversation: ConversationSummaryUi) {
         agentState.moveConversationsToProject(listOf(conversation.id), null)
