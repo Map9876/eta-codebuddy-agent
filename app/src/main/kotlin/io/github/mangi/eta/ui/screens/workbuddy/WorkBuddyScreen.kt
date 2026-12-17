@@ -103,8 +103,34 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
     var dataTick by remember { mutableIntStateOf(1) } // 进入即拉一次；登录/签到后 +1，避免重组反复拉网络
     var history by remember { mutableStateOf(store.history()) }
     var bgHealth by remember { mutableStateOf(io.github.mangi.eta.wbcheckin.WbBackgroundHealth.check(context)) }
+    // 配对需要通知栏输入 6 位配对码；权限结果回来后再真正启动配对服务。
+    var pendingPairStart by remember { mutableStateOf(false) }
+    fun startPairingServiceAndJump() {
+        runCatching { context.startForegroundService(WbPairingService.startIntent(context)) }
+        val jumped = io.github.mangi.eta.wbcheckin.WbSettingsNavigator.openWirelessDebugging(context)
+        adbMsg = if (jumped)
+            "已跳转系统「无线调试」：打开开关 → 点「使用配对码配对设备」→ 通知栏输入 6 位码"
+        else
+            "请到 设置→开发者选项→无线调试，打开后点「使用配对码配对设备」"
+    }
     val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         bgHealth = io.github.mangi.eta.wbcheckin.WbBackgroundHealth.check(context)
+        if (pendingPairStart) startPairingServiceAndJump()
+        pendingPairStart = false
+    }
+    fun beginPairFlow() {
+        WbAdbConnector.resetPairState()
+        adbMsg = ""
+        val granted = android.os.Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            pendingPairStart = true
+            notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        pendingPairStart = false
+        startPairingServiceAndJump()
     }
     val pairState by WbAdbConnector.pairState.collectAsState()
     // 配对成功后自动探测本机 9222 CDP（Service 已探测过则跳过）。
@@ -356,17 +382,7 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                         Text("无线调试", fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f))
                         TextButton(if (pairState.paired) "更换设备" else "开启 ADB 配对", onClick = {
-                            WbAdbConnector.resetPairState()
-                            adbMsg = ""
-                            // 一步式：先起配对服务监听，再直接跳系统无线调试页并聚焦开关。
-                            runCatching {
-                                context.startForegroundService(WbPairingService.startIntent(context))
-                            }
-                            val jumped = io.github.mangi.eta.wbcheckin.WbSettingsNavigator.openWirelessDebugging(context)
-                            adbMsg = if (jumped)
-                                "已跳转系统「无线调试」：打开开关 → 点「使用配对码配对设备」→ 通知栏输入 6 位码"
-                            else
-                                "请到 设置→开发者选项→无线调试，打开后点「使用配对码配对设备」"
+                            beginPairFlow()
                         }, colors = ButtonDefaults.textButtonColors(), modifier = Modifier.width(100.dp))
                     }
                     when {
