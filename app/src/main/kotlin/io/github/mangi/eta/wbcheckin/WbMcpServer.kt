@@ -50,7 +50,9 @@ internal class WbMcpServer(private val context: Context) {
                 .put("capabilities", JSONObject().put("tools", JSONObject()))
                 .put("serverInfo", JSONObject().put("name", "workbuddy-cdp").put("version", "1.0"))
             "notifications/initialized" -> return McpHttpResponse(202)
-            "tools/list" -> JSONObject().put("tools", JSONArray().put(toolSchema()))
+            "tools/list" -> JSONObject().put("tools", JSONArray()
+                .put(toolSchema())
+                .put(browserAgentSchema()))
             "tools/call" -> callTool(params)
             else -> return jsonRpcError(id, -32601, "Method not found: $method")
         }
@@ -82,8 +84,69 @@ internal class WbMcpServer(private val context: Context) {
                 .put("required", JSONArray(listOf("action"))),
         )
 
+    private fun browserAgentSchema(): JSONObject = JSONObject()
+        .put("name", "browser_agent")
+        .put(
+            "description",
+            "用 ADB/CDP 控制手机浏览器自动探索全站（把浏览器当手脚）。一次调用可执行多个动作，" +
+                "按顺序在同一 CDP 会话里跑完。动作：navigate(打开url)、evaluate(执行JS并取值)、" +
+                "click(selector 或 text 点击)、input(selector+value 输入)、scroll(y 滚动)、" +
+                "dom(取完整DOM)、links(取所有a链接)、network(取本次网络请求)、foreground(把浏览器切前台)、screenshot(截图,需浏览器前台)。" +
+                "DOM/JS/网络在后台可用；只有 screenshot 需浏览器在前台（可先 foreground）。探索网站流程：navigate→dom/links→click→dom...，最后 network 拿接口。" +
+                "url_hint 用于在多标签页中选目标（URL 子串）。",
+        )
+        .put(
+            "inputSchema",
+            JSONObject()
+                .put("type", "object")
+                .put(
+                    "properties",
+                    JSONObject()
+                        .put("url_hint", JSONObject().put("type", "string").put("description", "选目标标签页的 URL 子串；空则第一个"))
+                        .put("actions", JSONObject()
+                            .put("type", "array")
+                            .put("description", "要执行的动作数组，按顺序执行")
+                            .put("items", JSONObject()
+                                .put("type", "object")
+                                .put("properties", JSONObject()
+                                    .put("action", JSONObject().put("type", "string").put("enum", JSONArray(listOf("navigate", "evaluate", "click", "input", "scroll", "dom", "links", "network", "foreground", "screenshot"))))
+                                    .put("url", JSONObject().put("type", "string"))
+                                    .put("expression", JSONObject().put("type", "string"))
+                                    .put("selector", JSONObject().put("type", "string"))
+                                    .put("text", JSONObject().put("type", "string"))
+                                    .put("value", JSONObject().put("type", "string"))
+                                    .put("y", JSONObject().put("type", "integer"))
+                                )
+                                .put("required", JSONArray(listOf("action"))))),
+                )
+                .put("required", JSONArray(listOf("actions"))),
+        )
+
     private fun callTool(params: JSONObject): JSONObject {
         val name = params.optString("name")
+        if (name == "browser_agent") {
+            val args = params.optJSONObject("arguments") ?: JSONObject()
+            val hint = args.optString("url_hint")
+            val actions = JSONArray().also { arr ->
+                (args.optJSONArray("actions") ?: JSONArray()).let { src ->
+                    for (i in 0 until src.length()) arr.put(src.optJSONObject(i) ?: continue)
+                }
+            }
+            if (actions.length() == 0) return toolError("actions 不能为空")
+            val browser = CdpBrowser(context)
+            val results = runBlocking { browser.run(hint, (0 until actions.length()).map { actions.getJSONObject(it) }) }
+            val arr = JSONArray().also { a ->
+                results.forEach { r ->
+                    a.put(JSONObject()
+                        .put("action", r.action)
+                        .put("ok", r.ok)
+                        .put("detail", r.detail)
+                        // 图片太大，单独标记；文本数据直接带
+                        .put("data", if (r.action == "screenshot") "[base64 jpeg ${r.data.length} chars]" else r.data))
+                }
+            }
+            return toolText(JSONObject().put("results", arr).toString(2))
+        }
         if (name != "cdp_capture") {
             return toolError("Unknown tool: $name")
         }
