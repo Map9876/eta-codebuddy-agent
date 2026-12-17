@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
                                 EtaAssistantOverlayService.notifyHandoffReady(this@MainActivity)
                             }
                         },
+                        remoteConnect = launchRequests.remoteConnect,
                     )
                 }
             }

@@ -24,6 +24,9 @@ data class IncomingShareRequest(
     val text: String? = null,
 )
 
+/** eta://connect?host=<中继域名>&token=<共享密钥> —— 远程 Agent 控制连接请求。 */
+data class RemoteConnectRequest(val host: String, val token: String)
+
 internal data class MainActivityLaunchRequests(
     val assistantConversationKey: String? = null,
     val conversationId: String? = null,
@@ -33,8 +36,16 @@ internal data class MainActivityLaunchRequests(
     val speechSettings: Boolean = false,
     val terminal: Boolean = false,
     val mcpServerHost: Boolean = false,
+    val remoteConnect: RemoteConnectRequest? = null,
 ) {
-    fun accept(intent: Intent?): MainActivityLaunchRequests = when (intent?.action) {
+    fun accept(intent: Intent?): MainActivityLaunchRequests = when {
+        intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "eta" &&
+            intent.data?.host == "connect" -> {
+            val host = intent.data?.getQueryParameter("host")?.takeIf(String::isNotBlank)
+            val token = intent.data?.getQueryParameter("token")?.takeIf(String::isNotBlank)
+            if (host != null && token != null) copy(remoteConnect = RemoteConnectRequest(host, token)) else this
+        }
+        else -> when (intent?.action) {
         MainActivity.ACTION_OPEN_TERMINAL -> copy(terminal = true)
         MainActivity.ACTION_OPEN_MCP_SERVER_HOST -> copy(mcpServerHost = true)
         ACTION_SPEECH_SETTINGS -> copy(speechSettings = true)
@@ -62,6 +73,7 @@ internal data class MainActivityLaunchRequests(
             copy(sharedContent = request)
         } ?: this
         else -> this
+        }
     }
 
     fun saveTo(outState: Bundle) {
@@ -79,6 +91,10 @@ internal data class MainActivityLaunchRequests(
             putBoolean("speech_settings", speechSettings)
             putBoolean("terminal", terminal)
             putBoolean("mcp_server_host", mcpServerHost)
+            remoteConnect?.let { rc ->
+                putString("remote_host", rc.host)
+                putString("remote_token", rc.token)
+            }
         })
     }
 
@@ -114,6 +130,9 @@ internal data class MainActivityLaunchRequests(
                 speechSettings = saved.getBoolean("speech_settings"),
                 terminal = saved.getBoolean("terminal"),
                 mcpServerHost = saved.getBoolean("mcp_server_host"),
+                remoteConnect = saved.getString("remote_host")?.let { h ->
+                    saved.getString("remote_token")?.let { t -> RemoteConnectRequest(h, t) }
+                },
             )
         }
     }

@@ -193,6 +193,7 @@ fun AgentAppRoot(
     onSpeechSettingsOpened: () -> Unit = {},
     onMcpServerHostOpened: () -> Unit = {},
     onAssistantConversationOpened: (Boolean) -> Unit = {},
+    remoteConnect: io.github.mangi.eta.ui.RemoteConnectRequest? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -521,6 +522,39 @@ fun AgentAppRoot(
         navigator.popToHome()
         closeConversationPane(animate = onHome)
     }
+
+    // 远程 Agent 控制（eta://connect）：用户点 deeplink 即视为授权，启动加密长轮询客户端。
+    val remoteClient = remember { mutableStateOf<io.github.mangi.eta.wbcheckin.WbRemoteClient?>(null) }
+    LaunchedEffect(remoteConnect) {
+        val rc = remoteConnect ?: return@LaunchedEffect
+        remoteClient.value?.stop()
+        val handler = object : io.github.mangi.eta.wbcheckin.WbRemoteClient.CommandHandler {
+            override suspend fun handle(action: String, payload: org.json.JSONObject): String = when (action) {
+                "hello", "ping" -> org.json.JSONObject().put("ok", true).put("device", "eta").toString()
+                "chat.send" -> {
+                    val text = payload.optString("text")
+                    agentState.setDraftInput(text)
+                    agentState.sendCurrentMessage(text)
+                    org.json.JSONObject().put("ok", true).toString()
+                }
+                "chat.read" -> org.json.JSONObject().put("ok", true).put("output", agentState.recentOutput()).toString()
+                "chat.new" -> { createConversation(); org.json.JSONObject().put("ok", true).toString() }
+                "pages.list" -> {
+                    val pages = io.github.mangi.eta.wbcheckin.CdpCapture().listPages()
+                    val arr = org.json.JSONArray().also { a ->
+                        pages.forEach { p -> a.put(org.json.JSONObject().put("title", p.title).put("url", p.url)) }
+                    }
+                    org.json.JSONObject().put("ok", true).put("pages", arr).toString()
+                }
+                else -> org.json.JSONObject().put("ok", false).put("error", "unknown_action").toString()
+            }
+        }
+        val client = io.github.mangi.eta.wbcheckin.WbRemoteClient(rc.host, rc.token, handler)
+        remoteClient.value = client
+        client.start()
+        Toast.makeText(context, "已连接到服务器 ${rc.host}（加密通道）", Toast.LENGTH_LONG).show()
+    }
+    DisposableEffect(Unit) { onDispose { remoteClient.value?.stop() } }
 
     fun removeConversationFromProject(conversation: ConversationSummaryUi) {
         agentState.moveConversationsToProject(listOf(conversation.id), null)

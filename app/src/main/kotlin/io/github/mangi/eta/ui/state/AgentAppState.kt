@@ -68,6 +68,8 @@ import io.github.mangi.eta.ui.model.QueuedMessageUi
 import io.github.mangi.eta.ui.model.SystemNoticeCode
 import io.github.mangi.eta.ui.model.SystemNoticeMessageUi
 import io.github.mangi.eta.ui.model.UserMessageUi
+import io.github.mangi.eta.ui.model.ThinkingMessageUi
+import io.github.mangi.eta.ui.model.ToolActivityMessageUi
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
@@ -3020,6 +3022,25 @@ internal class AgentAppState(
     fun fillDraftForCapture(title: String, url: String) {
         val prompt = "/网页抓包【$title】 $url"
         updateCurrentConversation(homeState.copy(input = prompt), updateTimestamp = false)
+    }
+
+    /** 远程控制：设置当前草稿输入。 */
+    fun setDraftInput(text: String) {
+        updateCurrentConversation(homeState.copy(input = text), updateTimestamp = false)
+    }
+
+    /** 远程控制：读取当前对话的最近输出（含角色），用于回传控制端。 */
+    fun recentOutput(limit: Int = 30): String = buildString {
+        homeState.messages.takeLast(limit).forEach { m ->
+            val line = when (m) {
+                is UserMessageUi -> "USER: ${m.content}"
+                is AgentMessageUi -> "ASSISTANT: ${m.content}"
+                is ThinkingMessageUi -> "THINKING: ${m.content}"
+                is ToolActivityMessageUi -> "TOOL: ${m.toolName}"
+                else -> return@forEach
+            }
+            append(line).append('\n')
+        }
     }
 
     private fun updateCurrentConversation(
