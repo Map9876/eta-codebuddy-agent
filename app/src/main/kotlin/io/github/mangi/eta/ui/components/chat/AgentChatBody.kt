@@ -157,8 +157,6 @@ import io.github.mangi.eta.ui.components.color
 import io.github.mangi.eta.ui.components.rememberGlassBackdrop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
-import io.github.mangi.eta.wbcheckin.WbCaptureSession
 
 /**
  * 聊天主体：消息流 + 底部输入框。
@@ -1287,12 +1285,6 @@ internal fun AgentChatBottomBar(
     placeholderOverride: String? = null,
 ) {
     val surface = MiuixTheme.colorScheme.surface
-    // 抓包完成后把结果作为一条用户消息直接发给 Agent（深度结合，无需手点发送）。
-    val captureSend by WbCaptureSession.state.collectAsState()
-    LaunchedEffect(captureSend.sendToAgent) {
-        val text = WbCaptureSession.consumeSendToAgent()
-        if (text.isNotEmpty()) onSubmit(text)
-    }
     // 横向安全区统一由内层 horizontalCutoutPadding 按当前窗格归属侧消费，底部 Insets 仅取底边以避免三键横屏重复留白。
     val bottomBarInsets = rememberFloatingBottomBarInsets(
         baseInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom),

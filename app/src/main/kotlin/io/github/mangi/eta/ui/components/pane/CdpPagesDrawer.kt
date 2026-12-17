@@ -83,12 +83,7 @@ internal fun CdpPagesDrawer(
         scope.launch {
             WbCaptureSession.setCapturing(true)
             val res = withContext(Dispatchers.IO) { CdpCapture(host, port).capture(p, captureMs = 6_000) }
-            val summary = buildString {
-                append("页面：${res.page.url}\n网络请求 ${res.events.size} 条\n")
-                res.events.take(40).forEach { e -> append("${e.method} ${e.status} ${e.url}\n") }
-                if (res.domSnippet.isNotBlank()) append("\nDOM:\n${res.domSnippet.take(3000)}")
-            }
-            WbCaptureSession.finishCapture(summary, autoSend = true)
+            WbCaptureSession.finishCapture(WbCaptureSession.buildAnalysisPrompt(res), autoSend = true)
         }
     }
 

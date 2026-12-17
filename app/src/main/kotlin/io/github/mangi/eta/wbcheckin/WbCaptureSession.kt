@@ -59,4 +59,12 @@ internal object WbCaptureSession {
         if (v.isNotEmpty()) _state.value = _state.value.copy(sendToAgent = "")
         return v
     }
+
+    /** 抓包结果 -> 发给 Agent 的消息：带明确的分析指令，Agent 收到即分析。 */
+    fun buildAnalysisPrompt(res: CdpCapture.CaptureResult): String = buildString {
+        append("请分析刚抓取的网页（网络请求 + DOM），说明网站结构、关键接口、以及可复刻的要点：\n")
+        append("页面：${res.page.url}\n网络请求 ${res.events.size} 条\n")
+        res.events.take(40).forEach { e -> append("${e.method} ${e.status} ${e.url}\n") }
+        if (res.domSnippet.isNotBlank()) append("\nDOM:\n${res.domSnippet.take(3000)}")
+    }
 }

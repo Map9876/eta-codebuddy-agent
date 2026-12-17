@@ -609,6 +609,17 @@ fun AgentAppRoot(
         }
     }
 
+    // 抓包结束 -> 立即把结果作为一条用户消息发给 Agent 分析（在始终组合的 AppRoot 层消费，避免依赖当前路由）。
+    val captureSendText by io.github.mangi.eta.wbcheckin.WbCaptureSession.state.collectAsState()
+    LaunchedEffect(captureSendText.sendToAgent) {
+        val text = io.github.mangi.eta.wbcheckin.WbCaptureSession.consumeSendToAgent()
+        if (text.isNotEmpty()) {
+            requestExecutionNotifications()
+            agentState.setDraftInput("")
+            agentState.sendCurrentMessage(text)
+        }
+    }
+
     WbTrustHostDialog(
         show = pendingTrust != null,
         host = pendingTrust?.first ?: "",
