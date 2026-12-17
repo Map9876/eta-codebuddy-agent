@@ -141,24 +141,49 @@ internal class WbCheckinClient {
             ?: doc.optJSONObject("data")
             ?: return@withContext null
 
-        val totalRaw = data.opt("TotalDosage")?.toString()
+        // 积分带小数！用 BigDecimal 按原始字符串累加，避免 Double 精度误差和小数被抹掉。
+        // CapacitySize=总量 / CapacityRemain=剩余 / CapacityUsed=已用；TotalDosage 是「已用剂量」不当总量。
         val accounts = data.optJSONArray("Accounts") ?: data.optJSONArray("accounts")
-        var remainSum = 0.0
+        var sizeSum = java.math.BigDecimal.ZERO
+        var remainSum = java.math.BigDecimal.ZERO
+        var hasSize = false
         var hasRemain = false
         if (accounts != null) {
             for (i in 0 until accounts.length()) {
                 val a = accounts.optJSONObject(i) ?: continue
+                val size = a.opt("CapacitySize") ?: a.opt("capacitySize")
+                toDecimal(size)?.let { sizeSum = sizeSum.add(it); hasSize = true }
                 val cap = a.opt("CapacityRemain") ?: a.opt("capacityRemain")
-                if (cap is Number) { remainSum += cap.toDouble(); hasRemain = true }
+                toDecimal(cap)?.let { remainSum = remainSum.add(it); hasRemain = true }
             }
         }
-        val total = totalRaw ?: (if (hasRemain) formatNum(remainSum) else "—")
+        // 总量优先 CapacitySize 求和；缺失则回退 TotalDosage；都没有则等于剩余。
+        val totalDec = when {
+            hasSize -> sizeSum
+            else -> toDecimal(data.opt("TotalDosage")) ?: remainSum
+        }
+        val total = if (hasSize || hasRemain || data.has("TotalDosage")) formatNum(totalDec) else "—"
         val remain = if (hasRemain) formatNum(remainSum) else "—"
         CreditInfo(total, remain)
     }
 
-    private fun formatNum(v: Double): String =
-        if (v >= 10000) String.format(java.util.Locale.US, "%.1f万", v / 10000) else String.format(java.util.Locale.US, "%.0f", v)
+    /** 按原始字符串转 BigDecimal，保留上游给的小数位。 */
+    private fun toDecimal(v: Any?): java.math.BigDecimal? = when (v) {
+        is java.math.BigDecimal -> v
+        is Number -> runCatching { java.math.BigDecimal(v.toString()) }.getOrNull()
+        is String -> runCatching { java.math.BigDecimal(v.trim()) }.getOrNull()
+        else -> null
+    }
+
+    /** 原样显示：去掉尾部无意义的 0，但保留真实小数（如 1300.5 不被抹成 1300）。 */
+    private fun formatNum(v: java.math.BigDecimal): String {
+        val plain = v.stripTrailingZeros().toPlainString()
+        return if (v.toDouble() >= 10000) {
+            val w = v.divide(java.math.BigDecimal(10000), 2, java.math.RoundingMode.HALF_UP)
+                .stripTrailingZeros().toPlainString()
+            "${w}万"
+        } else plain
+    }
 
     /** POST JSON；网络异常重试一次；失败返回 code=-1。 */
     private fun post(url: String, json: String, headers: Map<String, String>, retry: Int = 1): Pair<Int, JSONObject> {

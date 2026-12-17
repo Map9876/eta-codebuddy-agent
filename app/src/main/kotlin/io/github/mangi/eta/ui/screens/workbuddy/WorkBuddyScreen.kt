@@ -1,8 +1,13 @@
 package io.github.mangi.eta.ui.screens.workbuddy
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -97,10 +102,21 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
     var dialogMessage by remember { mutableStateOf<String?>(null) }
     var dataTick by remember { mutableIntStateOf(1) } // 进入即拉一次；登录/签到后 +1，避免重组反复拉网络
     var history by remember { mutableStateOf(store.history()) }
+    var bgHealth by remember { mutableStateOf(io.github.mangi.eta.wbcheckin.WbBackgroundHealth.check(context)) }
+    val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        bgHealth = io.github.mangi.eta.wbcheckin.WbBackgroundHealth.check(context)
+    }
     val pairState by WbAdbConnector.pairState.collectAsState()
     // 配对成功后自动探测本机 9222 CDP（Service 已探测过则跳过）。
     LaunchedEffect(pairState.paired) {
         if (pairState.paired && pairState.cdpPages < 0) adb.probeCdp()
+    }
+    // 断线回落：进入页面即检查，之后每 5 秒巡检；forward/9222 断了就把状态置回未就绪。
+    LaunchedEffect(Unit) {
+        while (true) {
+            adb.healthCheck()
+            delay(5_000)
+        }
     }
 
     fun refreshAccounts() {
@@ -117,6 +133,7 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
 
     // 仅登录/签到后拉一次积分+模型（dataTick 控制），不随重组反复请求。
     LaunchedEffect(dataTick) {
+        bgHealth = io.github.mangi.eta.wbcheckin.WbBackgroundHealth.check(context)
         if (dataTick == 0) return@LaunchedEffect
         val acc = store.loadAccounts().accounts.firstOrNull() ?: return@LaunchedEffect
         credits = checkinClient.queryCredits(acc)
@@ -175,6 +192,41 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                                 "总量 ${credits?.total ?: "—"}  ·  剩余 ${credits?.remain ?: "—"}",
                                 fontSize = 13.sp, fontWeight = FontWeight.Medium, color = StatusSuccess,
                             )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        // ===== 后台保活：通知权限 + 电池优化，未开则一键直达设置 =====
+        item(key = "bg_health") {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(9.dp).background(
+                            if (bgHealth.allGood) StatusSuccess else Color(0xFFE5484D), CircleShape))
+                        Spacer(Modifier.width(6.dp))
+                        Text("后台保活", fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f))
+                    }
+                    Text(bgHealth.hint, fontSize = 12.sp,
+                        color = if (bgHealth.allGood) StatusSuccess else Color(0xFFE5484D))
+                    if (!bgHealth.allGood) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!bgHealth.notificationGranted && android.os.Build.VERSION.SDK_INT >= 33) {
+                                TextButton("开通知", onClick = {
+                                    notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }, colors = ButtonDefaults.textButtonColors())
+                            }
+                            if (bgHealth.batteryOptimized) {
+                                TextButton("电池设置", onClick = {
+                                    io.github.mangi.eta.wbcheckin.WbSettingsNavigator.openBatteryOptimization(context)
+                                }, colors = ButtonDefaults.textButtonColors())
+                            }
+                            TextButton("应用设置", onClick = {
+                                io.github.mangi.eta.wbcheckin.WbSettingsNavigator.openAppDetails(context)
+                            }, colors = ButtonDefaults.textButtonColors())
                         }
                     }
                 }
@@ -360,18 +412,23 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                         adbMsg.isNotEmpty() -> Text(adbMsg, fontSize = 12.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
-                    if (!pairState.paired) {
-                        TextButton("自检 adb 二进制", onClick = {
-                            scope.launch {
-                                val r = io.github.mangi.eta.wbcheckin.WbAdbBridge(context).selfTest()
-                                dialogMessage = when (r) {
-                                    is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Ok ->
-                                        "adb 自检通过\n${r.output.take(200)}"
-                                    is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Err ->
-                                        "adb 自检失败\n${r.message.take(300)}"
-                                }
-                            }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton("打开无线调试", onClick = {
+                            io.github.mangi.eta.wbcheckin.WbSettingsNavigator.openWirelessDebugging(context)
                         }, colors = ButtonDefaults.textButtonColors())
+                        if (!pairState.paired) {
+                            TextButton("自检 adb 二进制", onClick = {
+                                scope.launch {
+                                    val r = io.github.mangi.eta.wbcheckin.WbAdbBridge(context).selfTest()
+                                    dialogMessage = when (r) {
+                                        is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Ok ->
+                                            "adb 自检通过\n${r.output.take(200)}"
+                                        is io.github.mangi.eta.wbcheckin.WbAdbBridge.Result.Err ->
+                                            "adb 自检失败\n${r.message.take(300)}"
+                                    }
+                                }
+                            }, colors = ButtonDefaults.textButtonColors())
+                        }
                     }
                 }
             }

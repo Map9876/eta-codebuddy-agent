@@ -165,6 +165,34 @@ internal class WbAdbConnector(private val context: Context) {
         next
     }
 
+    /**
+     * 健康检查：9222 的 adb forward 是否还在、CDP 是否还连得上。
+     * 断了就把 forwardReady/cdpReady 置回 false，避免 UI 一直显示旧的成功状态。
+     */
+    suspend fun healthCheck(): PairState = withContext(Dispatchers.IO) {
+        val cur = _pairState.value
+        if (!cur.paired && !cur.forwardReady && cur.cdpPages < 0) return@withContext cur
+        val bridge = WbAdbBridge(context)
+        val fwAlive = bridge.isAvailable() && runCatching {
+            val r = bridge.listForwards()
+            r is WbAdbBridge.Result.Ok && r.output.contains("9222")
+        }.getOrDefault(false)
+        val pages = CdpCapture().listPages()
+        val alive = fwAlive || pages.isNotEmpty()
+        val next = if (!alive) {
+            cur.copy(
+                forwardReady = false,
+                cdpReady = false,
+                cdpPages = -1,
+                message = "CDP 通道已断开（forward/9222 不可用），请重新配对",
+            )
+        } else {
+            cur.copy(cdpPages = pages.size, cdpReady = pages.isNotEmpty())
+        }
+        _pairState.value = next
+        next
+    }
+
     /** 配对成功后自动探测本机 9222 CDP 端口是否就绪、列出页面数。 */
     suspend fun probeCdp(): PairState = withContext(Dispatchers.IO) {
         val pages = CdpCapture().listPages()
