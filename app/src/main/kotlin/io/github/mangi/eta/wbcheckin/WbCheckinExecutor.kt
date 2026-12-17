@@ -25,6 +25,11 @@ internal object WbCheckinExecutor {
         val sdf = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
 
         for (acct in accounts) {
+            // 当天已有成功记录就不再请求接口，保留首次（多为自动）签到时间。
+            store.successToday(acct.id)?.let { first ->
+                lines += "${acct.displayName()} 今日已签到（$first）"
+                continue
+            }
             var current = acct
             // 1) 必要时刷新 token（rotation 写回）
             if (client.needsRefresh(current)) {

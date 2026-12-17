@@ -70,14 +70,38 @@ internal class WbTokenStore(private val context: Context) {
         merged[id] = status
         _resultsCache.value = merged // 立即更新 UI
         val raw = merged.map { "${it.key}|${it.value}" }.joinToString("\n")
+
         // 追加签到历史（最近 30 条）：日期|账号|状态
         val day = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+        val today = day.take(5) // MM-dd
         val hist = (prefs.all[KEY_HISTORY] as? String)?.let { runCatching { decode(it) }.getOrDefault("") } ?: ""
-        val newHist = (hist + "\n$day|$id|$status").trim().lines().takeLast(30).joinToString("\n")
+        val lines = hist.lines().filter { it.isNotBlank() }.toMutableList()
+
+        val success = status.startsWith("OK") || status.startsWith("ALREADY")
+        val alreadySuccessToday = lines.any { line ->
+            val p = line.split("|", limit = 3)
+            p.size >= 3 && p[0].startsWith(today) && p[1] == id &&
+                (p[2].startsWith("OK") || p[2].startsWith("ALREADY"))
+        }
+        // 同一账号当天已有成功记录就不再追加，保留首次成功时间（便于观察是否是自动签到）。
+        if (!(success && alreadySuccessToday)) {
+            lines.add("$day|$id|$status")
+        }
+        val newHist = lines.takeLast(30).joinToString("\n")
         prefs.edit()
             .putString(KEY_LAST_RESULTS, encode(raw))
             .putString(KEY_HISTORY, encode(newHist))
             .apply()
+    }
+
+    /** 当天是否已成功签到：返回首次成功时间（MM-dd HH:mm），否则 null。 */
+    fun successToday(id: String): String? {
+        val today = java.text.SimpleDateFormat("MM-dd", java.util.Locale.getDefault()).format(java.util.Date())
+        return history().firstNotNullOfOrNull { line ->
+            val p = line.split("|", limit = 3)
+            if (p.size >= 3 && p[0].startsWith(today) && p[1] == id &&
+                (p[2].startsWith("OK") || p[2].startsWith("ALREADY"))) p[0] else null
+        }
     }
 
     /** 签到历史（最近 N 条），每行 "日期|账号|状态"。 */

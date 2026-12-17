@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -93,6 +94,7 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
     var lanOn by remember { mutableStateOf(false) }
     val lanServer = remember { WbLanApiServer(context.applicationContext) }
     var toast by remember { mutableStateOf("") }
+    var dialogMessage by remember { mutableStateOf<String?>(null) }
     var dataTick by remember { mutableIntStateOf(1) } // 进入即拉一次；登录/签到后 +1，避免重组反复拉网络
     var history by remember { mutableStateOf(store.history()) }
     val pairState by WbAdbConnector.pairState.collectAsState()
@@ -156,6 +158,7 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     ScaffoldPage(title = "WorkBuddy", onBack = onBack) {
         // ===== 状态卡：积分（大数字）+ 签到绿点（UI 表达，无长文） =====
         item(key = "status") {
@@ -256,9 +259,16 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                                 color = if (todayDone) StatusSuccess else MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f))
                             TextButton("签到", onClick = {
-                                scope.launch {
-                                    WbCheckinExecutor.run(context)
-                                    history = store.history(); dataTick++
+                                val first = accounts.firstOrNull()?.let { store.successToday(it.id) }
+                                if (first != null) {
+                                    // 已有当天成功记录：只弹窗提示，不再请求接口、不刷新历史时间。
+                                    dialogMessage = "今日已签到\n首次签到：$first\n记录已保留，不重复刷新"
+                                } else {
+                                    scope.launch {
+                                        WbCheckinExecutor.run(context)
+                                        history = store.history(); dataTick++
+                                        dialogMessage = "签到已执行，请查看上方状态"
+                                    }
                                 }
                             }, colors = ButtonDefaults.textButtonColors(), modifier = Modifier.width(64.dp))
                         }
@@ -395,6 +405,30 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
             item(key = "toast") {
                 Text(toast, fontSize = 12.sp, color = StatusSuccess,
                     modifier = Modifier.fillMaxWidth().padding(8.dp), textAlign = TextAlign.Center)
+            }
+        }
+    }
+        // ===== 弹窗：已签到 / 签到结果（不重复刷新历史时间） =====
+        val dialog = dialogMessage
+        if (dialog != null) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable { dialogMessage = null },
+                contentAlignment = Alignment.Center,
+            ) {
+                Card(modifier = Modifier.padding(32.dp)) {
+                    Column(
+                        Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text(dialog, fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center)
+                        TextButton("知道了", onClick = { dialogMessage = null },
+                            colors = ButtonDefaults.textButtonColors())
+                    }
+                }
             }
         }
     }

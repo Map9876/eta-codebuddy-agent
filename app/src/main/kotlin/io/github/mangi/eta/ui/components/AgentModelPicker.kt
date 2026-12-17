@@ -476,8 +476,8 @@ private fun GlassModelPopupItem(
                 fontSize = MiuixTheme.textStyles.body1.fontSize,
                 fontWeight = FontWeight.Medium,
                 color = textColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                // 完整展示「模型名 · 费率」，不再单行截断。
+                softWrap = true,
             )
             if (summary != null) {
                 Text(
@@ -874,8 +874,8 @@ private fun ModelPickerOptionRow(
                 style = MiuixTheme.textStyles.body1,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                 color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                // 完整展示「模型名 · 费率」，不再单行截断。
+                softWrap = true,
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(1.dp))
