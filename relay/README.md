@@ -41,13 +41,19 @@ curl "$RELAY_HOST/health"   # {"ok":true}
 
 ## 手机端连接
 
-控制端生成 deeplink：
+控制端生成 deeplink（**不含密钥**，只有 host + 一次性配对码）：
 ```bash
 RELAY_TOKEN='<同上>' RELAY_HOST="$RELAY_HOST" node agent_ctl.js deeplink
-# eta://connect?host=https%3A%2F%2F...cnb.run&token=...
+# eta://connect?host=https%3A%2F%2F...cnb.run&pair=<一次性码>
 ```
 
-把链接在手机浏览器打开（或 `adb shell am start -a android.intent.action.VIEW -d '<链接>'`）。App 弹出"已连接到服务器 …（加密通道）"提示即成功。
+把链接在手机浏览器打开（或 `adb shell am start -a android.intent.action.VIEW -d '<链接>'`）。App 用配对码去服务端 exchange 出会话 token 存 Android Keystore，弹出"已连接到服务器（密钥已从配对码安全获取）"即成功。
+
+**为什么 deeplink 不带 token（安全关键）**：
+- token 放在 URL 里会进浏览器历史/剪贴板/截图，前端 JS 用 `location.href` 就能读到——那就谈不上"前端什么都访问不了"。
+- 现在前端只接触：① 一次性配对码（短时 5min、用后即焚，且不是加密密钥）；② 服务端 API（发消息等，前端调后端，后端持钥加密）。
+- 真正的 AES 密钥（TOKEN）只在服务端环境变量和手机 Keystore 两处，前端 URL 永远拿不到。
+- 配对码理论上前端也能拿去 exchange（前端被完全控制的极端场景），这对调试工具足够；生产环境应改用 PAKE/设备证书做配对。
 
 > deeplink 的 `host` 参数由网页端从当前 CNB 动态域名动态填入——域名随环境变化，不要写死。
 

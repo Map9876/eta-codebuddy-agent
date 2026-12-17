@@ -82,4 +82,25 @@ internal class WbRemoteClient(
             .header("X-Auth-Token", token).post(body).build()
         http.newCall(req).execute().use { }
     }
+
+    companion object {
+        /**
+         * 用一次性配对码换取会话 token（前端 URL 不携带密钥）。
+         * @param host 中继域名（来自 deeplink 的 host 参数，可公开）
+         * @param pairCode 一次性配对码（来自 deeplink 的 pair 参数）
+         * @return token，失败返回 null
+         */
+        suspend fun exchangeToken(host: String, pairCode: String): String? = withContext(Dispatchers.IO) {
+            val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).build()
+            val body = JSONObject().put("code", pairCode).toString().toRequestBody(jsonType())
+            val req = Request.Builder().url("$host/pair/exchange").post(body).build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                runCatching { JSONObject(resp.body?.string().orEmpty()).optString("token") }
+                    .getOrNull()?.takeIf { it.isNotBlank() }
+            }
+        }
+
+        private fun jsonType() = "application/json; charset=utf-8".toMediaType()
+    }
 }

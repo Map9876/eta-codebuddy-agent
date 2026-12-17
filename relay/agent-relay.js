@@ -60,6 +60,16 @@ const results = new Map(); // id -> { payload, ts }
 const waiters = [];    // 手机长轮询等待者 { res, timer }
 const resultWaiters = []; // 控制端长轮询等待者 { id, res, timer }
 
+// 一次性配对码：前端只拿到 code（不是密钥），手机用它 exchange 出真实 token。
+// code 有短 TTL、用后即焚；前端看到也无法解密任何流量（密钥是 TOKEN，前端拿不到）。
+const pairCodes = new Map(); // code -> { ts, used }
+function makePairCode() {
+  const code = crypto.randomBytes(6).toString('hex'); // 12 位一次性码
+  pairCodes.set(code, { ts: Date.now(), used: false });
+  setTimeout(() => pairCodes.delete(code), 5 * 60_000).unref(); // 5 分钟有效
+  return code;
+}
+
 function wakePhone() {
   while (waiters.length && commands.length) {
     const w = waiters.shift();
@@ -86,10 +96,31 @@ setInterval(() => {
 const server = http.createServer(async (req, res) => {
   const path = (req.url || '').split('?')[0];
   if (path === '/health') return json(res, 200, { ok: true });
-  // 前端 / HTML / JS / 静态 / 其它 API 一律不提供。
-  if (!auth(req)) return json(res, 401, { error: 'unauthorized' });
 
   try {
+    // 配对码交换：手机用一次性 code 换真实 token。前端只持有 code，不持有 token。
+    // code 短时（5min）、用后即焚。前端若在手机之前 exchange 可拿到 token——
+    // 这是调试工具的边界，生产环境应改用 PAKE/设备证书。
+    if (path === '/pair/exchange' && req.method === 'POST') {
+      const b = await readJson(req);
+      const code = String(b.code || '');
+      const rec = pairCodes.get(code);
+      if (!rec || rec.used || Date.now() - rec.ts > 5 * 60_000) {
+        pairCodes.delete(code);
+        return json(res, 403, { error: 'invalid_or_expired_pair_code' });
+      }
+      rec.used = true;
+      pairCodes.delete(code);
+      return json(res, 200, { token: TOKEN }); // 仅返回给 App；前端 URL 里永远没有 token
+    }
+    // 生成配对码（需 token 鉴权）：前端/控制端在用户点"连接手机"时调用，拿到 code 显示给用户。
+    if (path === '/pair/code' && req.method === 'POST') {
+      if (!auth(req)) return json(res, 401, { error: 'unauthorized' });
+      return json(res, 200, { code: makePairCode(), ttl: 300 });
+    }
+
+    // 前端 / HTML / JS / 静态 / 其它 API 一律不提供。
+    if (!auth(req)) return json(res, 401, { error: 'unauthorized' });
     if (path === '/agent/cmd' && req.method === 'POST') {
       const b = await readJson(req);
       const id = String(b.id || crypto.randomUUID());

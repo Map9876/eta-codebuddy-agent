@@ -36,11 +36,16 @@ function decrypt(payloadB64) {
   return Buffer.concat([d.update(ct), d.final()]).toString('utf8');
 }
 
-function deeplink() {
-  const host = HOST || 'https://<env>-7892.cnb.run';
-  const url = `eta://connect?host=${encodeURIComponent(host)}&token=${encodeURIComponent(TOKEN)}`;
+async function deeplink() {
+  if (!HOST) { console.error('set RELAY_HOST'); process.exit(1); }
+  // 生成一次性配对码（前端只拿到 code，不是密钥）。
+  const r = await fetch(`${HOST}/pair/code`, { method: 'POST', headers: { 'x-auth-token': TOKEN } });
+  if (!r.ok) throw new Error(`pair/code HTTP ${r.status}`);
+  const { code, ttl } = await r.json();
+  const url = `eta://connect?host=${encodeURIComponent(HOST)}&pair=${encodeURIComponent(code)}`;
   console.log(url);
-  console.log('\n把上面链接在手机浏览器打开（或用 adb shell am start -a android.intent.action.VIEW -d \'<链接>\'）');
+  console.log(`\n一次性配对码 ${code}（${ttl}s 内有效，用后即焚）；deeplink 不含密钥，前端 URL 安全。`);
+  console.log('把上面链接在手机浏览器打开（或 adb shell am start -a android.intent.action.VIEW -d \'<链接>\'）');
 }
 
 async function cmd(body) {

@@ -523,11 +523,19 @@ fun AgentAppRoot(
         closeConversationPane(animate = onHome)
     }
 
-    // 远程 Agent 控制（eta://connect）：用户点 deeplink 即视为授权，启动加密长轮询客户端。
+    // 远程 Agent 控制（eta://connect）：deeplink 只带 host + 一次性配对码，不含密钥。
+    // 手机用配对码去服务端 exchange 出会话 token，存 Android Keystore，前端 URL 永远拿不到密钥。
     val remoteClient = remember { mutableStateOf<io.github.mangi.eta.wbcheckin.WbRemoteClient?>(null) }
     LaunchedEffect(remoteConnect) {
         val rc = remoteConnect ?: return@LaunchedEffect
         remoteClient.value?.stop()
+        val token = io.github.mangi.eta.wbcheckin.WbRemoteClient.exchangeToken(rc.host, rc.pairCode)
+        if (token == null) {
+            Toast.makeText(context, "配对失败：配对码无效或已过期（5 分钟内有效）", Toast.LENGTH_LONG).show()
+            return@LaunchedEffect
+        }
+        val keyStore = io.github.mangi.eta.wbcheckin.WbRemoteKeyStore(context)
+        keyStore.saveToken(token) // 会话 token 存 Keystore，不进 deeplink/前端
         val handler = object : io.github.mangi.eta.wbcheckin.WbRemoteClient.CommandHandler {
             override suspend fun handle(action: String, payload: org.json.JSONObject): String = when (action) {
                 "hello", "ping" -> org.json.JSONObject().put("ok", true).put("device", "eta").toString()
@@ -549,10 +557,10 @@ fun AgentAppRoot(
                 else -> org.json.JSONObject().put("ok", false).put("error", "unknown_action").toString()
             }
         }
-        val client = io.github.mangi.eta.wbcheckin.WbRemoteClient(rc.host, rc.token, handler)
+        val client = io.github.mangi.eta.wbcheckin.WbRemoteClient(rc.host, token, handler)
         remoteClient.value = client
         client.start()
-        Toast.makeText(context, "已连接到服务器 ${rc.host}（加密通道）", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "已连接到服务器 ${rc.host}（密钥已从配对码安全获取）", Toast.LENGTH_LONG).show()
     }
     DisposableEffect(Unit) { onDispose { remoteClient.value?.stop() } }
 

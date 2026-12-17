@@ -24,8 +24,11 @@ data class IncomingShareRequest(
     val text: String? = null,
 )
 
-/** eta://connect?host=<中继域名>&token=<共享密钥> —— 远程 Agent 控制连接请求。 */
-data class RemoteConnectRequest(val host: String, val token: String)
+/**
+ * eta://connect?host=<中继域名>&pair=<一次性配对码> —— 远程 Agent 控制连接请求。
+ * 注意：deeplink 不再携带 token（前端 URL 会泄漏密钥）；手机用 pair 码去服务端 exchange 出会话 token。
+ */
+data class RemoteConnectRequest(val host: String, val pairCode: String)
 
 internal data class MainActivityLaunchRequests(
     val assistantConversationKey: String? = null,
@@ -42,8 +45,9 @@ internal data class MainActivityLaunchRequests(
         intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "eta" &&
             intent.data?.host == "connect" -> {
             val host = intent.data?.getQueryParameter("host")?.takeIf(String::isNotBlank)
-            val token = intent.data?.getQueryParameter("token")?.takeIf(String::isNotBlank)
-            if (host != null && token != null) copy(remoteConnect = RemoteConnectRequest(host, token)) else this
+            val pair = intent.data?.getQueryParameter("pair")?.takeIf(String::isNotBlank)
+                ?: intent.data?.getQueryParameter("token")?.takeIf(String::isNotBlank) // 兼容旧版
+            if (host != null && pair != null) copy(remoteConnect = RemoteConnectRequest(host, pair)) else this
         }
         else -> when (intent?.action) {
         MainActivity.ACTION_OPEN_TERMINAL -> copy(terminal = true)
@@ -93,7 +97,7 @@ internal data class MainActivityLaunchRequests(
             putBoolean("mcp_server_host", mcpServerHost)
             remoteConnect?.let { rc ->
                 putString("remote_host", rc.host)
-                putString("remote_token", rc.token)
+                putString("remote_pair", rc.pairCode)
             }
         })
     }
@@ -131,7 +135,7 @@ internal data class MainActivityLaunchRequests(
                 terminal = saved.getBoolean("terminal"),
                 mcpServerHost = saved.getBoolean("mcp_server_host"),
                 remoteConnect = saved.getString("remote_host")?.let { h ->
-                    saved.getString("remote_token")?.let { t -> RemoteConnectRequest(h, t) }
+                    saved.getString("remote_pair")?.let { p -> RemoteConnectRequest(h, p) }
                 },
             )
         }
