@@ -110,11 +110,21 @@ internal object WbCaptureSession {
         return v
     }
 
-    /** 抓包结果 -> 发给 Agent 的消息：带明确分析指令。 */
-    fun buildAnalysisPrompt(res: CdpCapture.CaptureResult): String = buildString {
-        append("请分析刚抓取的网页（网络请求 + DOM），说明网站结构、关键接口、以及可复刻的要点：\n")
-        append("页面：${res.page.url}\n网络请求 ${res.events.size} 条\n")
-        res.events.take(60).forEach { e -> append("${e.method} ${e.status} ${e.url}\n") }
-        if (res.domSnippet.isNotBlank()) append("\nDOM:\n${res.domSnippet.take(4000)}")
+    /**
+     * 抓包结果 -> 发给 Agent 的消息：明确要求"分析这个链接"，让 Agent 主动用 cdp_capture 工具
+     * 对 URL 抓包/取 DOM 后再分析，而不是只被动看这条消息里可能为空的旧数据。
+     */
+    fun buildAnalysisPrompt(res: CdpCapture.CaptureResult): String {
+        val url = res.page.url
+        return buildString {
+            append("请分析这个网站：$url\n")
+            append("用 cdp_capture 工具对它抓包（action=capture，page_url 传此链接）拿到真实网络请求和 DOM，")
+            append("然后说明：网站结构、关键接口（含请求方法/参数/返回）、以及可复刻的要点。\n")
+            if (res.events.isNotEmpty()) {
+                append("\n已附带本次抓到的 ${res.events.size} 条请求（供参考，若不足请自己再抓）：\n")
+                res.events.take(60).forEach { e -> append("${e.method} ${e.status} ${e.url}\n") }
+            }
+            if (res.domSnippet.isNotBlank()) append("\nDOM:\n${res.domSnippet.take(4000)}")
+        }
     }
 }

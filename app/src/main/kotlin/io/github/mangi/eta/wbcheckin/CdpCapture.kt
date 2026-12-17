@@ -172,14 +172,27 @@ internal class CdpCapture(
         val sendLock = Any()
         val closed = java.util.concurrent.atomic.AtomicBoolean(false)
         val wsHolder = arrayOfNulls<WebSocket>(1)
+        val domRef = arrayOf("")
         val listener = object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
                 wsHolder[0] = ws
-                // 只订阅，不主动 reload（抓真实用户操作）。
+                // 订阅网络 + 取当前 DOM，不主动 reload（抓真实用户操作）。
                 send(ws, sendLock, seq, "Network.enable", null)
+                send(ws, sendLock, seq, "DOM.enable", null)
+                send(ws, sendLock, seq, "DOM.getDocument", JSONObject().put("depth", 5))
             }
             override fun onMessage(ws: WebSocket, text: String) {
                 val msg = runCatching { JSONObject(text) }.getOrNull() ?: return
+                // DOM 结果（getDocument/getOuterHTML 响应）
+                if (msg.has("result")) {
+                    val r = msg.optJSONObject("result")
+                    val html = r?.optString("outerHTML").orEmpty()
+                    if (html.isNotBlank()) domRef[0] = html.take(20_000)
+                        .let { if (domRef[0].isBlank()) it else domRef[0] }
+                    val root = r?.optJSONObject("root")
+                    val nodeId = root?.optInt("nodeId", -1) ?: -1
+                    if (nodeId > 0) send(ws, sendLock, seq, "DOM.getOuterHTML", JSONObject().put("nodeId", nodeId))
+                }
                 when (msg.optString("method")) {
                     "Network.requestWillBeSent" -> {
                         val req = msg.optJSONObject("params")?.optJSONObject("request") ?: return
@@ -206,7 +219,7 @@ internal class CdpCapture(
             .header("Origin", "http://$debugHost:$debugPort")
             .build()
         client.newWebSocket(request, listener)
-        return Subscription(page, events, wsHolder, closed)
+        return Subscription(page, events, wsHolder, closed, domRef)
     }
 
     inner class Subscription internal constructor(
@@ -214,12 +227,13 @@ internal class CdpCapture(
         private val events: ConcurrentHashMap<Int, NetworkEvent>,
         private val wsHolder: Array<WebSocket?>,
         private val closed: java.util.concurrent.atomic.AtomicBoolean,
+        private val domRef: Array<String> = arrayOf(""),
     ) {
         val isAlive: Boolean get() = !closed.get() && wsHolder[0] != null
         suspend fun stop(): CaptureResult = withContext(Dispatchers.IO) {
             runCatching { wsHolder[0]?.close(1000, "done") }
             closed.set(true)
-            CaptureResult(page, events.values.sortedBy { it.timeMs }, "")
+            CaptureResult(page, events.values.sortedBy { it.timeMs }, domRef[0])
         }
     }
 

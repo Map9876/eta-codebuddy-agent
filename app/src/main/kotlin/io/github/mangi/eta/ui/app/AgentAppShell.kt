@@ -2,8 +2,10 @@ package io.github.mangi.eta.ui.app
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -405,6 +408,27 @@ private fun HomeTopBar(
             ) {
                 centerContent(buttonBackdrop)
             }
+            // 抓包入口：顶栏直接可见的图标按钮（带高亮小点），点开右侧网页栏。
+            Box {
+                GlassIconButton(
+                    onClick = { io.github.mangi.eta.wbcheckin.WbCaptureSession.setDrawerOpen(true) },
+                    backdrop = buttonBackdrop,
+                ) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.GlobalVpn),
+                        modifier = Modifier.size(24.dp),
+                        tint = MiuixTheme.colorScheme.onSurface,
+                        contentDescription = "抓包网页",
+                    )
+                }
+                // 高亮小点：提示这是抓包入口
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .align(Alignment.TopEnd)
+                        .background(Color(0xFFFF7A2F), CircleShape),
+                )
+            }
             TopBarOverflowMenu(
                 backdrop = buttonBackdrop,
                 isCurrentRoute = isCurrentRoute,
@@ -427,6 +451,7 @@ private fun TopBarOverflowMenu(
     onOpenBrowser: () -> Unit,
     onExportCurrentChat: () -> Unit,
     onEditCurrentProject: (() -> Unit)? = null,
+    onCaptureWeb: () -> Unit = {},
 ) {
     var showMenu by remember { mutableStateOf(false) }
     LaunchedEffect(isCurrentRoute) {
@@ -480,6 +505,16 @@ private fun TopBarOverflowMenu(
                     )
                 },
             ) {
+                // 抓包网页入口（置顶，用户最容易发现）
+                GlassPopupItem(
+                    text = "抓包网页",
+                    icon = rememberSymbolVector(MiuixIcons.Symbol.GlobalVpn),
+                    onClick = {
+                        showMenu = false
+                        io.github.mangi.eta.wbcheckin.WbCaptureSession.setDrawerOpen(true)
+                        onCaptureWeb()
+                    },
+                )
                 GlassPopupItem(
                     text = newConversationText,
                     icon = rememberSymbolVector(MiuixIcons.Symbol.NewMessage),
