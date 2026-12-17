@@ -355,14 +355,19 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                         Spacer(Modifier.width(6.dp))
                         Text("无线调试", fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f))
-                        TextButton(if (pairState.paired) "重新配对" else "开始配对", onClick = {
+                        TextButton(if (pairState.paired) "重新配对" else "开启 ADB 配对", onClick = {
                             WbAdbConnector.resetPairState()
                             adbMsg = ""
+                            // 一步式：先起配对服务监听，再直接跳系统无线调试页并聚焦开关。
                             runCatching {
                                 context.startForegroundService(WbPairingService.startIntent(context))
                             }
-                            adbMsg = "已发起：下拉通知栏，在配对通知里直接输入 6 位配对码（先在开发者选项点「使用配对码配对设备」）"
-                        }, colors = ButtonDefaults.textButtonColors(), modifier = Modifier.width(88.dp))
+                            val jumped = io.github.mangi.eta.wbcheckin.WbSettingsNavigator.openWirelessDebugging(context)
+                            adbMsg = if (jumped)
+                                "已跳转系统「无线调试」：打开开关 → 点「使用配对码配对设备」→ 通知栏输入 6 位码"
+                            else
+                                "请到 设置→开发者选项→无线调试，打开后点「使用配对码配对设备」"
+                        }, colors = ButtonDefaults.textButtonColors(), modifier = Modifier.width(100.dp))
                     }
                     when {
                         pairState.paired -> {
@@ -413,9 +418,6 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton("打开无线调试", onClick = {
-                            io.github.mangi.eta.wbcheckin.WbSettingsNavigator.openWirelessDebugging(context)
-                        }, colors = ButtonDefaults.textButtonColors())
                         if (!pairState.paired) {
                             TextButton("自检 adb 二进制", onClick = {
                                 scope.launch {

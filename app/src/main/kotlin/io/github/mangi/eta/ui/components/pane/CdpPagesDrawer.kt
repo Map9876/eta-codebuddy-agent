@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.components.pane
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -33,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,10 +47,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 右侧滑出栏：列出 9222 上浏览器打开的所有页面（等价 chrome://inspect 的页面列表），
- * 点选某页 → 把「/网页抓包【标题】」回填到输入框，触发 Agent 对该页抓包分析。
+ * 点选某页 → 把「/网页抓包【标题】」回填到输入框，并 toast 提示回输入框发送。
  *
- * 实现约束：作为 overlay 叠在主内容之上，不改动左侧会话栏的 Layout measure/place 逻辑。
- * 触发：屏幕右边缘细长热区点击，或从右边缘向左滑。
+ * 作为 overlay 叠在主内容之上，不改动左侧会话栏的 Layout measure/place 逻辑。
+ * 入口：右边缘一个**可见的抓包手柄**（之前是透明热区，用户看不到）。
  */
 @Composable
 internal fun CdpPagesDrawer(
@@ -55,6 +58,7 @@ internal fun CdpPagesDrawer(
     port: Int = 9222,
     onPickPage: (title: String, url: String) -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     val pages = remember { mutableStateListOf<CdpCapture.PageInfo>() }
@@ -72,20 +76,33 @@ internal fun CdpPagesDrawer(
     LaunchedEffect(open) { if (open) refresh() }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 右边缘热区：点击打开；从右向左滑也打开。平时只占很窄一条，不挡内容。
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(14.dp)
-                .fillMaxHeight()
-                .background(Color.Transparent)
-                .clickable { open = true }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures { change, dragAmount ->
-                        if (dragAmount < -12) { open = true; change.consume() }
-                    }
-                },
-        )
+        // 可见的右边缘抓手：默认显示，点开抽屉；也从右向左滑打开。
+        if (!open) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 4.dp)
+                    .width(28.dp)
+                    .height(96.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.78f))
+                    .clickable { open = true }
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            if (dragAmount < -12) { open = true; change.consume() }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "抓\n包",
+                    fontSize = 13.sp,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 16.sp,
+                )
+            }
+        }
 
         AnimatedVisibility(
             visible = open,
@@ -127,11 +144,13 @@ internal fun CdpPagesDrawer(
                             Card(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                                     .clickable {
-                                        onPickPage(
-                                            p.title.ifBlank { p.url },
-                                            p.url,
-                                        )
+                                        onPickPage(p.title.ifBlank { p.url }, p.url)
                                         open = false
+                                        Toast.makeText(
+                                            context,
+                                            "已填入输入框「/网页抓包】」，点发送即可分析该页面",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
                                     },
                             ) {
                                 Column(Modifier.padding(12.dp)) {

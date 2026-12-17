@@ -15,8 +15,9 @@ internal object WbSettingsNavigator {
 
     /** 开发者选项 → 高亮「无线调试」。 */
     fun openWirelessDebugging(context: Context): Boolean {
+        // Shizuku 同款：NEW_TASK or CLEAR_TASK + fragment_args_key 高亮无线调试条目。
         val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
         }
         return try {

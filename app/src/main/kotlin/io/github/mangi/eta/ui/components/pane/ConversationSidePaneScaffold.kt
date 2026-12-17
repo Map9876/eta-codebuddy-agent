@@ -336,13 +336,20 @@ fun ConversationSidePaneScaffold(
                         val page = measurables[1].measure(
                             Constraints.fixed(pageWidth, constraints.maxHeight),
                         )
+                        val drawer = measurables.getOrNull(2)?.measure(
+                            Constraints.fixed(constraints.maxWidth, constraints.maxHeight),
+                        )
                         layout(constraints.maxWidth, constraints.maxHeight) {
                             // 物理左侧固定为会话栏，主舞台从 offsetPx 起按剩余宽度并排重排。
                             panel.placeWithLayer(offsetPx - panel.width, 0)
                             page.placeWithLayer(offsetPx, 0)
+                            drawer?.placeWithLayer(0, 0) // 右侧抓包栏覆盖全屏
                         }
                     } else {
                         val page = measurables[1].measure(
+                            Constraints.fixed(constraints.maxWidth, constraints.maxHeight),
+                        )
+                        val drawer = measurables.getOrNull(2)?.measure(
                             Constraints.fixed(constraints.maxWidth, constraints.maxHeight),
                         )
                         layout(constraints.maxWidth, constraints.maxHeight) {
@@ -351,6 +358,7 @@ fun ConversationSidePaneScaffold(
                             val offset = motion.foregroundOffset.fastRoundToInt()
                             panel.placeWithLayer(offset - panel.width, 0)
                             page.placeWithLayer(offset, 0)
+                            drawer?.placeWithLayer(0, 0) // 右侧抓包栏覆盖全屏
                         }
                     }
                 }

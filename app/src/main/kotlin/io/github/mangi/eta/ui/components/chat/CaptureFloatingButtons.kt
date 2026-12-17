@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.components.chat
 
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun CaptureFloatingButtons() {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val state by WbCaptureSession.state.collectAsState()
     if (!state.buttonsVisible) return
@@ -48,8 +50,10 @@ internal fun CaptureFloatingButtons() {
                         if (res.domSnippet.isNotBlank()) append("\nDOM:\n${res.domSnippet.take(2000)}")
                     }
                     WbCaptureSession.setResult(summary)
+                    Toast.makeText(context, "抓包完成：${res.events.size} 条请求已记录，点发送让 AI 分析", Toast.LENGTH_LONG).show()
                 } else {
                     WbCaptureSession.setResult("无页面：请用 Kimi 打开网页并确认远程调试开启")
+                    Toast.makeText(context, "无页面：请用 Kimi 打开网页并确认远程调试开启", Toast.LENGTH_LONG).show()
                 }
             }
         }
