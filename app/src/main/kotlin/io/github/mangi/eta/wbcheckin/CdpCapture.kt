@@ -161,6 +161,68 @@ internal class CdpCapture(
         CaptureResult(page, sorted, dom)
     }
 
+    /**
+     * 订阅式抓包：连上后只发 Network.enable 持续累积事件，不主动 reload。
+     * 用法：开始订阅 → 用户在浏览器里操作（打开页面/点击/滑动）→ stop() 取这段真实操作产生的请求。
+     * 这对应「先订阅，操作完再通知抓刚才这段」的需求。
+     */
+    fun subscribe(page: PageInfo): Subscription {
+        val events = ConcurrentHashMap<Int, NetworkEvent>()
+        val seq = AtomicInteger(0)
+        val sendLock = Any()
+        val closed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val wsHolder = arrayOfNulls<WebSocket>(1)
+        val listener = object : WebSocketListener() {
+            override fun onOpen(ws: WebSocket, response: Response) {
+                wsHolder[0] = ws
+                // 只订阅，不主动 reload（抓真实用户操作）。
+                send(ws, sendLock, seq, "Network.enable", null)
+            }
+            override fun onMessage(ws: WebSocket, text: String) {
+                val msg = runCatching { JSONObject(text) }.getOrNull() ?: return
+                when (msg.optString("method")) {
+                    "Network.requestWillBeSent" -> {
+                        val req = msg.optJSONObject("params")?.optJSONObject("request") ?: return
+                        val id = msg.optInt("id", seq.incrementAndGet())
+                        events[id] = NetworkEvent(
+                            type = "request", url = req.optString("url"),
+                            method = req.optString("method"), mimeType = req.optString("type"),
+                        )
+                    }
+                    "Network.responseReceived" -> {
+                        val resp = msg.optJSONObject("params")?.optJSONObject("response") ?: return
+                        val key = msg.optJSONObject("params")?.optString("requestId").hashCode()
+                        events[key] = NetworkEvent(
+                            type = "response", url = resp.optString("url"),
+                            status = resp.optInt("status"), mimeType = resp.optString("mimeType"),
+                        )
+                    }
+                }
+            }
+            override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) { closed.set(true) }
+        }
+        val request = Request.Builder()
+            .url(page.webSocketDebuggerUrl)
+            .header("Origin", "http://$debugHost:$debugPort")
+            .build()
+        client.newWebSocket(request, listener)
+        return Subscription(page, events, wsHolder, closed)
+    }
+
+    inner class Subscription internal constructor(
+        val page: PageInfo,
+        private val events: ConcurrentHashMap<Int, NetworkEvent>,
+        private val wsHolder: Array<WebSocket?>,
+        private val closed: java.util.concurrent.atomic.AtomicBoolean,
+    ) {
+        val isAlive: Boolean get() = !closed.get() && wsHolder[0] != null
+        suspend fun stop(): CaptureResult = withContext(Dispatchers.IO) {
+            runCatching { wsHolder[0]?.close(1000, "done") }
+            closed.set(true)
+            CaptureResult(page, events.values.sortedBy { it.timeMs }, "")
+        }
+    }
+
     private fun send(ws: WebSocket, lock: Any, seq: AtomicInteger, method: String, params: JSONObject?) {
         synchronized(lock) {
             val msg = JSONObject().put("id", seq.incrementAndGet()).put("method", method)

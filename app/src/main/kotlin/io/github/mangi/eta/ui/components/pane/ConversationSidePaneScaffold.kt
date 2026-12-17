@@ -105,6 +105,7 @@ fun ConversationSidePaneScaffold(
     hasPermissionAttention: Boolean = false,
     dockedExpanded: Boolean = true,
     onToggleDocked: (() -> Unit)? = null,
+    onPickCdpPage: (String, String) -> Unit = { _, _ -> },
     content: @Composable () -> Unit,
 ) {
     // 直接观察当前场景生命周期状态本身，需在进入 CREATED/STOPPED 时仍能收到变更，故不使用 collectAsStateWithLifecycle。
@@ -316,6 +317,10 @@ fun ConversationSidePaneScaffold(
                                             onClick = closePane,
                                         ),
                                 )
+                            }
+                            // 右侧 CDP 页面滑出栏：仅主舞台稳定显示时启用，不与左侧抽屉共存。
+                            if (!blockChatForDrawer) {
+                                CdpPagesDrawer(onPickPage = onPickCdpPage)
                             }
                         }
                     },

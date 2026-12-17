@@ -561,6 +561,7 @@ fun AgentAppRoot(
             onOpenTerminal = { openTerminal(currentProject) },
             onOpenBrowser = { openConversationBrowser() },
             onExportCurrentChat = { exportCurrentChatAndShare() },
+            onPickCdpPage = { title, url -> agentState.fillDraftForCapture(title, url) },
             onSelectConversation = { conversationId -> selectConversation(conversationId) },
             onConversationTogglePin = { conversation ->
                 agentState.toggleConversationPin(conversation.id)
@@ -1488,6 +1489,37 @@ fun AgentAppRoot(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+
+    // WorkBuddy 魔改：对话连接中断时全局弹窗引导开启后台运行。
+    val wbErrorHint by io.github.mangi.eta.wbcheckin.WbErrorHint.hint.collectAsState()
+    var retainedWbHint by remember { mutableStateOf<io.github.mangi.eta.wbcheckin.WbErrorHint.Hint?>(null) }
+    wbErrorHint?.let { retainedWbHint = it }
+    GlassDialog(
+        show = wbErrorHint != null,
+        backdrop = sceneBackdrop,
+        title = "对话连接中断",
+        summary = retainedWbHint?.message,
+        onDismissRequest = { io.github.mangi.eta.wbcheckin.WbErrorHint.clear() },
+        onDismissFinished = { if (wbErrorHint == null) retainedWbHint = null },
+    ) {
+        GlassDialogButton(
+            onClick = {
+                io.github.mangi.eta.wbcheckin.WbErrorHint.clear()
+                io.github.mangi.eta.wbcheckin.WbSettingsNavigator.openBatteryOptimization(context)
+            },
+            role = GlassDialogButtonRole.Normal,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("去电池设置", style = MiuixTheme.textStyles.button, maxLines = 1)
+        }
+        GlassDialogButton(
+            onClick = { io.github.mangi.eta.wbcheckin.WbErrorHint.clear() },
+            role = GlassDialogButtonRole.Normal,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.ui_misc_got_it), style = MiuixTheme.textStyles.button, maxLines = 1)
         }
     }
 

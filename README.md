@@ -27,6 +27,10 @@
 >
 > 为什么微信「划掉还能收消息」而我们不行？因为微信有**厂商白名单 + 系统推送**特权，普通 App 无法复制，只能手动授权。详见 [国产 ROM 后台保活调研](docs/WECHAT_BACKGROUND_RESEARCH.md)。
 
+---
+
+## 以下是源项目简介：
+
 **大模型时代的 Android 系统级 AI 助手与移动设备 Agent。**
 
 **Eta** 是面向手机与移动设备设计的 AI Agent，结合了 [Codex](https://openai.com/codex/) 这类 Coding Agent 的自主规划与执行能力，以及[豆包手机助手](https://o.doubao.com/)的跨应用 GUI 操作体验。

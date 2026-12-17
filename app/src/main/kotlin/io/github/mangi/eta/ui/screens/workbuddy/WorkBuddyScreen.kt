@@ -515,7 +515,10 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                     ) {
                         Text(dialog, fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center)
-                        TextButton("知道了", onClick = { dialogMessage = null },
+                        TextButton("知道了", onClick = {
+                            dialogMessage = null
+                            io.github.mangi.eta.wbcheckin.WbErrorHint.clear()
+                        },
                             colors = ButtonDefaults.textButtonColors())
                     }
                 }

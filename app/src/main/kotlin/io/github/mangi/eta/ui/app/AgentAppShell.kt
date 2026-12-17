@@ -108,6 +108,7 @@ internal fun AgentAppShell(
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
     onExportCurrentChat: () -> Unit = {},
+    onPickCdpPage: (String, String) -> Unit = { _, _ -> },
     onSelectConversation: (String) -> Unit,
     onConversationTogglePin: (ConversationSummaryUi) -> Unit,
     onConversationRename: (ConversationSummaryUi) -> Unit,
@@ -243,6 +244,7 @@ internal fun AgentAppShell(
                 hasPermissionAttention = hasPermissionAttention,
                 dockedExpanded = isDockedPaneExpanded,
                 onToggleDocked = onToggleDockedPane,
+                onPickCdpPage = onPickCdpPage,
             ) {
                 pageContent()
             }

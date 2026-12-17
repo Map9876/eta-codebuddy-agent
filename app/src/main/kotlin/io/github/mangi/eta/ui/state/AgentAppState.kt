@@ -2795,6 +2795,12 @@ internal class AgentAppState(
                         SystemNoticeCode.Stopped
                     else -> SystemNoticeCode.RuntimeFailed
                 }
+                // WorkBuddy 魔改：连接类错误（502/401/中断）弹后台保活引导。
+                if (notice == SystemNoticeCode.RuntimeFailed &&
+                    io.github.mangi.eta.wbcheckin.WbErrorHint.isConnectionError(result.error)
+                ) {
+                    io.github.mangi.eta.wbcheckin.WbErrorHint.reportConnectionError(result.error.orEmpty())
+                }
                 conversationIdForRun(runId)?.let { id ->
                     conversationsById[id]?.let { state ->
                         val nextMessages = AgentRunMessageProjector.applyResult(
@@ -3008,6 +3014,12 @@ internal class AgentAppState(
         val state = conversationsById[conversationId] ?: return
         val outcome = AgentRuntimeHistoryReducer.apply(state, runId, additions, snapshot, retainPendingSupplements)
         if (!outcome.alreadyApplied) updateConversation(conversationId, outcome.state)
+    }
+
+    /** 右侧 CDP 页面栏点选后把抓包提示词填入当前输入框。 */
+    fun fillDraftForCapture(title: String, url: String) {
+        val prompt = "/网页抓包【$title】 $url"
+        updateCurrentConversation(homeState.copy(input = prompt), updateTimestamp = false)
     }
 
     private fun updateCurrentConversation(

@@ -18,6 +18,7 @@ import java.net.InetAddress
 internal class WbMcpServer(private val context: Context) {
     private var server: McpHttpServer? = null
     private val cdp = CdpCapture()
+    @Volatile private var subscription: CdpCapture.Subscription? = null
 
     fun start(port: Int = 8899) {
         if (server != null) return
@@ -63,8 +64,9 @@ internal class WbMcpServer(private val context: Context) {
         .put("name", "cdp_capture")
         .put(
             "description",
-            "抓手机浏览器的网络请求与 DOM：连远程调试端口(9222)，列出打开的页面，抓指定页的 HTTP 请求/响应与 DOM，" +
-                "以 JSON 返回供 AI 分析网站、复刻页面、排查接口。参数 action=list 列页面；action=capture 抓包。",
+            "抓手机浏览器的网络请求与 DOM：连远程调试端口(9222)。action=list 列页面；action=capture 立即抓包；" +
+                "action=begin 在对话页显示开始/结束抓包圆按钮（让用户先去浏览器操作）；action=end 隐藏圆按钮。" +
+                "订阅模式：action=subscribe_start 先 Network.enable 持续监听（不主动 reload），用户操作浏览器后 action=subscribe_stop 取这段真实操作产生的请求。",
         )
         .put(
             "inputSchema",
@@ -73,7 +75,7 @@ internal class WbMcpServer(private val context: Context) {
                 .put(
                     "properties",
                     JSONObject()
-                        .put("action", JSONObject().put("type", "string").put("enum", JSONArray(listOf("list", "capture"))))
+                        .put("action", JSONObject().put("type", "string").put("enum", JSONArray(listOf("list", "capture", "begin", "end", "subscribe_start", "subscribe_stop"))))
                         .put("page_url", JSONObject().put("type", "string").put("description", "capture 时按 URL 子串选目标页；省略则取第一个"))
                         .put("capture_ms", JSONObject().put("type", "integer").put("description", "抓包窗口毫秒，默认 6000")),
                 )
@@ -87,6 +89,34 @@ internal class WbMcpServer(private val context: Context) {
         }
         val args = params.optJSONObject("arguments") ?: JSONObject()
         return when (args.optString("action")) {
+            "begin" -> {
+                WbCaptureSession.showButtons()
+                toolText("{\"ok\":true,\"msg\":\"对话页已显示开始/结束抓包圆按钮；用户去浏览器操作后点结束，再调用 capture\"}")
+            }
+            "end" -> {
+                WbCaptureSession.hideButtons()
+                toolText("{\"ok\":true,\"msg\":\"抓包圆按钮已隐藏\"}")
+            }
+            "subscribe_start" -> {
+                val pages = runBlocking { cdp.listPages() }
+                if (pages.isEmpty()) return toolError("未发现页面：确认浏览器开了 9222")
+                val hint = args.optString("page_url")
+                val target = pages.firstOrNull { hint.isNotBlank() && it.url.contains(hint, true) } ?: pages.first()
+                subscription?.let { runBlocking { it.stop() } }
+                subscription = cdp.subscribe(target)
+                toolText("{\"ok\":true,\"msg\":\"已订阅 ${target.url}，现在去浏览器操作，完成后调用 subscribe_stop\"}")
+            }
+            "subscribe_stop" -> {
+                val sub = subscription ?: return toolError("没有进行中的订阅")
+                val res = runBlocking { sub.stop() }
+                subscription = null
+                val arr = JSONArray().also { a ->
+                    res.events.take(200).forEach { e ->
+                        a.put(JSONObject().put("method", e.method).put("status", e.status).put("url", e.url))
+                    }
+                }
+                toolText(JSONObject().put("event_count", res.events.size).put("events", arr).toString(2))
+            }
             "list" -> {
                 val pages = runBlocking { cdp.listPages() }
                 val arr = JSONArray().also { a ->
