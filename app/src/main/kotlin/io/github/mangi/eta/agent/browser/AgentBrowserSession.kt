@@ -87,6 +87,12 @@ internal class AgentBrowserSession(
     private val dialogSequence = AtomicLong(0L)
     private val receiptSequence = AtomicLong(0L)
 
+    // network action：记录本会话 WebView 发出的网络请求（URL/method/headers），供 AI 分析网站接口。
+    // 有界队列，避免长时间探索时无界增长。
+    private val networkLogLock = Any()
+    private val networkLog = java.util.ArrayDeque<JSONObject>()
+    private val networkLogMax = 300
+
     private val frameBridge = BrowserFrameBridge()
     private val liveSurfaceHost = BrowserLiveSurfaceHost()
 
@@ -653,6 +659,7 @@ internal class AgentBrowserSession(
                         "swipe" -> swipe(args)
                         "screenshot" -> screenshot(args)
                         "get_page_info" -> pageInfo()
+                        "network" -> networkLog(args)
                         "go_back" -> historyNavigation(action, backwards = true)
                         "go_forward" -> historyNavigation(action, backwards = false)
                         "reload" -> reload()
@@ -1463,6 +1470,36 @@ internal class AgentBrowserSession(
         val envelope = mergeValue(baseEnvelope("get_page_info", true, "ok"), value)
             .put("viewport_mode", viewportMode.wireName)
         lastSnapshotId?.let { envelope.put("snapshot_id", it) }
+        appendPendingNotices(envelope)
+        return toolResult(envelope)
+    }
+
+    /**
+     * network action：返回本会话 WebView 发出的网络请求（URL/method/headers）。
+     * 用于让 AI 分析网站调用了哪些 API（含 XHR/Fetch），实现动态全站抓包/接口分析。
+     * clear=true 先清空再抓（用户操作浏览器后再调 network 取这段真实请求）。
+     */
+    private fun networkLog(args: JSONObject): BrowserToolResult {
+        val clear = args.optBoolean("clear", false)
+        val limit = args.optInt("limit", 200).coerceIn(1, 300)
+        val hostFilter = args.optString("host_filter")
+        val snapshot = synchronized(networkLogLock) {
+            if (clear) networkLog.clear()
+            networkLog.toList()
+        }
+        val arr = org.json.JSONArray()
+        var count = 0
+        for (e in snapshot) {
+            val url = e.optString("u")
+            if (hostFilter.isNotBlank() && !url.contains(hostFilter, true)) continue
+            arr.put(e)
+            count++
+            if (count >= limit) break
+        }
+        val envelope = baseEnvelope("network", true, "ok")
+            .put("count", count)
+            .put("requests", arr)
+            .put("hint", "这些是内置浏览器会话发出的请求；先 navigate/click 操作页面，再调 network 取这段真实 API。")
         appendPendingNotices(envelope)
         return toolResult(envelope)
     }
@@ -2328,6 +2365,25 @@ internal class AgentBrowserSession(
     }
 
     private inner class BrowserClient : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest): WebResourceResponse? {
+            if (webView === view) {
+                runCatching {
+                    val entry = JSONObject()
+                        .put("m", request.method)
+                        .put("u", request.url?.toString().orEmpty())
+                        .put("main", request.isForMainFrame)
+                    val h = JSONObject()
+                    request.requestHeaders?.forEach { (k, v) -> runCatching { h.put(k, v) } }
+                    entry.put("h", h)
+                    synchronized(networkLogLock) {
+                        networkLog.addLast(entry)
+                        while (networkLog.size > networkLogMax) networkLog.removeFirst()
+                    }
+                }
+            }
+            return null // 不拦截，WebView 正常加载
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (webView !== view) return false
             val targetUrl = request.url?.toString().orEmpty()

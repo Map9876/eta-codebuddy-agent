@@ -157,12 +157,13 @@ internal class WbCheckinClient {
                 toDecimal(cap)?.let { remainSum = remainSum.add(it); hasRemain = true }
             }
         }
-        // 总量优先 CapacitySize 求和；缺失则回退 TotalDosage；都没有则等于剩余。
-        val totalDec = when {
-            hasSize -> sizeSum
-            else -> toDecimal(data.opt("TotalDosage")) ?: remainSum
-        }
-        val total = if (hasSize || hasRemain || data.has("TotalDosage")) formatNum(totalDec) else "—"
+        // 已用剂量：用户实际消耗（如 327.97）。TotalDosage 是「已用」，不是总量。
+        val usedDec = toDecimal(data.opt("TotalDosage")) ?: java.math.BigDecimal.ZERO
+        // 总量 = 剩余 + 已用（用户实际可用的总额），不再把所有账户 CapacitySize 求和——
+        // 那会把各产品/过期账户叠加导致虚高（显示 3000+ 而实际可用仅 1121.03）。
+        val totalDec = remainSum.add(usedDec)
+        val total = if (hasRemain) formatNum(totalDec) else "—"
+        // remain = 可用积分（用户真正能花的，如 1121.03）。
         val remain = if (hasRemain) formatNum(remainSum) else "—"
         CreditInfo(total, remain)
     }

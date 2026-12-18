@@ -212,9 +212,14 @@ internal fun WorkBuddyScreen(onBack: () -> Unit) {
                         Text("签到", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                         Spacer(Modifier.weight(1f))
                         Column(horizontalAlignment = Alignment.End) {
+                            // 主显示「可用」积分（用户真正能花的），副行显示总量；不再把总量当大数字。
                             Text(
-                                "总量 ${credits?.total ?: "—"}  ·  剩余 ${credits?.remain ?: "—"}",
-                                fontSize = 13.sp, fontWeight = FontWeight.Medium, color = StatusSuccess,
+                                "可用 ${credits?.remain ?: "—"}",
+                                fontSize = 14.sp, fontWeight = FontWeight.Bold, color = StatusSuccess,
+                            )
+                            Text(
+                                "总量 ${credits?.total ?: "—"}",
+                                fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     }

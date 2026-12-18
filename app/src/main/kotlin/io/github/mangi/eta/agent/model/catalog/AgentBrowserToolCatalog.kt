@@ -8,7 +8,7 @@ internal object AgentBrowserToolCatalog {
         tools.put(
             AgentToolSchema.function(
                 name = "browser_use",
-                description = "操作 Eta 共享的内置 Agent 浏览器，不会切换到外部浏览器。默认使用桌面视口（1280×800）；一次调用只执行一个 action；通常先 navigate，再用 snapshot 获取紧凑交互语义树与短 ref（e1/f1:e1）进行 click/fill/select_option/set_checked，或用 get_readable 提取正文；遇到复杂视觉界面可调用 screenshot(annotate=true) 叠加编号标注，需要手机端排版时可用 set_viewport_mode(mode=\"mobile\") 切换。需要把 URI 显式交给外部应用时使用 open_uri。",
+                description = "操作 Eta 共享的内置 Agent 浏览器，不会切换到外部浏览器。默认桌面视口（1280×800）；一次调用只执行一个 action。动态全站分析流程：navigate 打开站 → snapshot 获取可交互元素与短 ref（e1/f1:e1）→ click/fill 探索 → network 抓本会话发出的所有网络请求（含 XHR/Fetch API，返回 URL/method/headers），据此分析网站接口与结构；get_readable 提取正文。分析某站接口前可先 network(clear=true) 清空，再操作页面，最后 network 取这段真实请求。遇 Cloudflare/人机验证页读不到正文时，用 screenshot(read_image=true) 让模型直接看图并给出验证框坐标，再用 click(coordinate_x/coordinate_y) 点击。复杂视觉界面用 screenshot(annotate=true) 叠编号；手机端排版用 set_viewport_mode(mode=\"mobile\")。仅交给外部 App 打开用 open_uri。",
                 parameters = JSONObject()
                     .put("type", "object")
                     .put(
@@ -36,6 +36,7 @@ internal object AgentBrowserToolCatalog {
                                             .put("scroll")
                                             .put("swipe")
                                             .put("screenshot")
+                                            .put("network")
                                             .put("get_page_info")
                                             .put("go_back")
                                             .put("go_forward")
@@ -93,7 +94,7 @@ internal object AgentBrowserToolCatalog {
                                 "limit",
                                 JSONObject()
                                     .put("type", "integer")
-                                    .put("description", "snapshot 最多返回的元素条数（默认 90，最高 150）。"),
+                                    .put("description", "snapshot 最多返回的元素条数（默认 90，最高 150）；network 时最多返回的请求条数（默认 200，最高 300）。"),
                             )
                             .put(
                                 "text",
@@ -308,6 +309,18 @@ internal object AgentBrowserToolCatalog {
                                 JSONObject()
                                     .put("type", "integer")
                                     .put("description", "navigate、wait_for 或 wait_for_selector 的超时毫秒数。"),
+                            )
+                            .put(
+                                "clear",
+                                JSONObject()
+                                    .put("type", "boolean")
+                                    .put("description", "network 时是否先清空已记录的请求再重新抓，默认 false。分析某站接口前设 true 再操作页面。"),
+                            )
+                            .put(
+                                "host_filter",
+                                JSONObject()
+                                    .put("type", "string")
+                                    .put("description", "network 按 URL 子串过滤请求（如只取某 API 域名）。"),
                             ),
                     )
                     .put("required", JSONArray().put("action")),
