@@ -534,13 +534,22 @@ private fun localNetworkReady(context: Context): Boolean =
 private fun jsonConfig(url: String, token: String): String = JSONObject()
     .put(
         "mcpServers",
-        JSONObject().put(
-            "eta",
-            JSONObject()
-                .put("type", "http")
-                .put("url", url)
-                .put("headers", JSONObject().put("Authorization", "Bearer $token")),
-        ),
+        JSONObject()
+            .put(
+                "eta",
+                JSONObject()
+                    .put("type", "http")
+                    .put("url", url)
+                    .put("headers", JSONObject().put("Authorization", "Bearer $token")),
+            )
+            // 本地 CDP 抓包/浏览器自动化 server：loopback 无鉴权，必须与主 eta server
+            // 一起注入，AI 会话才会加载到 cdp_capture / browser_agent 两个工具。
+            .put(
+                "wb-cdp-local",
+                JSONObject()
+                    .put("type", "http")
+                    .put("url", "http://127.0.0.1:8899/mcp"),
+            ),
     )
     .toString(2)
 
