@@ -546,7 +546,12 @@ fun AgentAppRoot(
                 org.json.JSONObject().put("ok", true).toString()
             }
             "chat.read" -> org.json.JSONObject().put("ok", true).put("output", agentState.recentOutput()).toString()
-            "chat.new" -> { createConversation(); org.json.JSONObject().put("ok", true).toString() }
+            "chat.new" -> {
+                createConversation()
+                // 标记这条对话来自远程控制：首条消息落定 id 时标题会带「远程」铭牌。
+                agentState.markRemoteOriginPending()
+                org.json.JSONObject().put("ok", true).toString()
+            }
             "pages.list" -> {
                 val pages = io.github.mangi.eta.wbcheckin.CdpCapture().listPages()
                 val arr = org.json.JSONArray().also { a ->

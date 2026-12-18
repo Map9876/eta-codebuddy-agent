@@ -408,6 +408,8 @@ private fun HomeTopBar(
             ) {
                 centerContent(buttonBackdrop)
             }
+            // 远程控制连接状态按钮：绿色=已连上中继，灰色=未连接。点击弹出连接说明。
+            RemoteConnectionStatusButton(context = androidx.compose.ui.platform.LocalContext.current)
             // 抓包入口：顶栏直接可见的图标按钮（带高亮小点），点开右侧网页栏。
             Box {
                 GlassIconButton(
@@ -628,4 +630,42 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
         if (route.modelId.isNullOrBlank()) R.string.page_add_model_532a64 else R.string.page_edit_model_29e31e,
     )
     null -> stringResource(R.string.app_name)
+}
+
+/**
+ * 远程控制连接状态按钮（主页顶栏常驻，与 WorkBuddy 页无关）。
+ * 绿色信号图标=已连上中继，可被控制端远程新建/操控对话；灰色=未连接。
+ * 点击弹出说明：连到哪个 host、当前能否被远程操控。
+ */
+@Composable
+private fun RemoteConnectionStatusButton(context: android.content.Context) {
+    val status by io.github.mangi.eta.wbcheckin.WbRemoteStatus.state.collectAsStateWithLifecycle()
+    val connected = status.connected
+    val tint = if (connected) Color(0xFF2E7D32) else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    Box {
+        GlassIconButton(onClick = {
+            val msg = if (connected) {
+                "远程控制已连接 · ${status.host}\n控制端可新建对话、发送消息，输入会实时出现在 App 里。"
+            } else {
+                "远程控制未连接 · 用面板扫码配对后，控制端即可操控此 App。"
+            }
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+        }) {
+            Icon(
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.GlobalVpn),
+                contentDescription = if (connected) "远程控制已连接" else "远程控制未连接",
+                tint = tint,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        // 已连接时绿色小圆点，一眼可见状态。
+        if (connected) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .align(Alignment.TopEnd)
+                    .background(Color(0xFF2E7D32), CircleShape),
+            )
+        }
+    }
 }

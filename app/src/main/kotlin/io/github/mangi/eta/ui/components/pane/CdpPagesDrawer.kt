@@ -1,5 +1,6 @@
 package io.github.mangi.eta.ui.components.pane
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -14,6 +15,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -29,6 +35,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import io.github.mangi.eta.wbcheckin.CdpCapture
 import io.github.mangi.eta.wbcheckin.WbCaptureSession
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +67,11 @@ internal fun CdpPagesDrawer(
     val scope = rememberCoroutineScope()
     val pages = remember { mutableStateListOf<CdpCapture.PageInfo>() }
 
+    // 浏览器选择栏打开时，系统返回键只收起这个页面(抽屉)，不关闭 APP。
+    BackHandler(enabled = capState.drawerOpen) {
+        WbCaptureSession.setDrawerOpen(false)
+    }
+
     LaunchedEffect(capState.drawerOpen) {
         if (!capState.drawerOpen) return@LaunchedEffect
         while (capState.drawerOpen) {
@@ -81,14 +97,30 @@ internal fun CdpPagesDrawer(
                         .fillMaxHeight()
                         .width(320.dp)
                         .background(MiuixTheme.colorScheme.surface)
+                        // 系统状态栏(时间/WiFi/信号)与底部导航栏安全区：内容不进入系统栏区域，避免重叠。
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
                         .clickable(enabled = false) {},
                 ) {
-                    Text(
-                        "浏览器页面",
-                        fontSize = 15.sp,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(14.dp),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 12.dp, end = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "浏览器页面",
+                            fontSize = 15.sp,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        // 顶部关闭按钮：点击退出这个页面(收起抽屉)，不是关闭 APP。
+                        GlassIconButton(onClick = { WbCaptureSession.setDrawerOpen(false) }) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                contentDescription = "关闭浏览器页面",
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
                     if (pages.isEmpty()) {
                         EmptyCaptureHint()
                     }

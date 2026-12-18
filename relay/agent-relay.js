@@ -185,7 +185,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (reqPath.startsWith('/agent/result/') && req.method === 'GET') {
-      const id = decodeURIComponent(path.slice('/agent/result/'.length));
+      const id = decodeURIComponent(reqPath.slice('/agent/result/'.length));
       if (results.has(id)) return json(res, 200, results.get(id));
       res.setHeader('content-type', 'application/json; charset=utf-8');
       const w = { id, res, timer: null };
