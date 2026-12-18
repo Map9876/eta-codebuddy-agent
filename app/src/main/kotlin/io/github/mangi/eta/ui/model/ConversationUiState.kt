@@ -35,6 +35,10 @@ data class ConversationSummaryUi(
     val characterAvatarPath: String? = null,
     val projectId: String? = null,
     val projectName: String? = null,
+    /** 由远程控制发起的对话：列表项显示一枚不占垂直空间的「远程」徽章。 */
+    val isRemoteOrigin: Boolean = false,
+    /** 远程对话未读消息数：右下角红色数字徽章，进入对话后清零。 */
+    val unreadCount: Int = 0,
 )
 
 @Immutable

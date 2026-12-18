@@ -1,5 +1,9 @@
 package io.github.mangi.eta.ui.components.pane
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -30,6 +34,8 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalContext
+import top.yukonga.miuix.kmp.icon.symbol.Copy
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -1433,14 +1439,22 @@ private fun ConversationHistoryRow(
                     .padding(vertical = ConversationPanelMetrics.RowVerticalPadding),
             ) {
                 val title = conversation.title.ifBlank { conversation.preview }
-                Text(
-                    text = title,
-                    color = titleColor,
-                    style = MiuixTheme.textStyles.body1.copy(fontSize = 15.5.sp),
-                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        color = titleColor,
+                        style = MiuixTheme.textStyles.body1.copy(fontSize = 15.5.sp),
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    // 远程控制发起的对话徽章：与标题同一行，不增加行高/不挤占垂直空间。
+                    if (conversation.isRemoteOrigin) {
+                        Spacer(Modifier.width(6.dp))
+                        RemoteOriginBadge()
+                    }
+                }
                 // 标题与角色名相同（如尚未发起首轮对话的角色会话）时不再重复第二行。
                 val subtitle = listOfNotNull(
                     conversation.characterName?.takeIf { it != title },
@@ -1466,6 +1480,12 @@ private fun ConversationHistoryRow(
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
+            }
+
+            // 远程对话未读数：右下角红色数字徽章，数字严格居中，不溢出圆外，不增加行高。
+            if (conversation.unreadCount > 0) {
+                Spacer(Modifier.width(6.dp))
+                UnreadBadge(count = conversation.unreadCount)
             }
 
             if (conversation.isActiveRun) {
@@ -1523,6 +1543,7 @@ private fun ConversationHistoryRow(
             }
         }
 
+        val context = LocalContext.current
         val pinText = stringResource(
             if (conversation.isPinned) {
                 R.string.action_unpin_conversation
@@ -1578,6 +1599,17 @@ private fun ConversationHistoryRow(
                 onClick = {
                     showActionMenu = false
                     onExport()
+                },
+            )
+            // 复制对话 ID：方便用户向远程控制端指定是哪个对话，也便于 Agent 精确控制。
+            GlassPopupItem(
+                text = "复制对话 ID",
+                icon = rememberSymbolVector(MiuixIcons.Symbol.Copy),
+                onClick = {
+                    showActionMenu = false
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("conversation_id", conversation.id))
+                    Toast.makeText(context, "对话 ID 已复制", Toast.LENGTH_SHORT).show()
                 },
             )
             GlassPopupItem(
@@ -1706,5 +1738,48 @@ internal fun resolvePaneRowBackground(
         overlayAlpha <= 0.001f -> base
         base.alpha <= 0.001f -> pressColor.copy(alpha = overlayAlpha)
         else -> pressColor.copy(alpha = overlayAlpha).compositeOver(base)
+    }
+}
+
+/** 远程对话徽章：小号胶囊，与标题同一行，不占额外垂直空间。 */
+@Composable
+private fun RemoteOriginBadge() {
+    Box(
+        modifier = Modifier
+            .height(18.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
+            .padding(horizontal = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "远程",
+            color = MiuixTheme.colorScheme.primary,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 未读数字徽章：红色实心圆，数字绝对居中；一位数用圆，两位数用胶囊，数字均不溢出。 */
+@Composable
+private fun UnreadBadge(count: Int) {
+    val text = if (count > 99) "99+" else count.toString()
+    val isWide = text.length > 1
+    val size = Modifier
+        .height(if (isWide) 18.dp else 18.dp)
+        .width(if (isWide) 24.dp else 18.dp)
+        .clip(if (isWide) androidx.compose.foundation.shape.RoundedCornerShape(9.dp) else CircleShape)
+        .background(androidx.compose.ui.graphics.Color(0xFFE53935))
+    Box(modifier = size, contentAlignment = Alignment.Center) {
+        Text(
+            text = text,
+            color = androidx.compose.ui.graphics.Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
     }
 }

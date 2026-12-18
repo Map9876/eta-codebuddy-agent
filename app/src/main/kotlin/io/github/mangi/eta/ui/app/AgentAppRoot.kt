@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -327,13 +328,27 @@ fun AgentAppRoot(
             runtimePermissionLauncher.launch(permissions)
         }
     }
+    // 后台期间远程新建对话后，回前台弹窗提示（像网页下载完成延迟提示）。须在生命周期 observer 之前声明。
+    var pendingRemoteNotice by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        io.github.mangi.eta.wbcheckin.WbRemoteStatus.init(context)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                io.github.mangi.eta.wbcheckin.WbRemoteStatus.foreground = true
                 RootAccess.refresh(context)
                 permissionHealth.refreshPermissionHealth()
                 agentState.refreshRuntimeResults()
+                // 回前台：消费后台期间远程新建的对话，弹窗提示并刷新列表。
+                val notices = io.github.mangi.eta.wbcheckin.WbRemoteStatus.consumePendingNotices()
+                if (notices.isNotEmpty()) {
+                    pendingRemoteNotice = notices
+                    agentState.refreshConversationSummaries()
+                }
+            } else if (event == Lifecycle.Event.ON_PAUSE) {
+                io.github.mangi.eta.wbcheckin.WbRemoteStatus.foreground = false
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -534,7 +549,6 @@ fun AgentAppRoot(
     var pendingTrust by remember {
         mutableStateOf<Triple<String, String, String?>?>(null)
     }
-
     // 远程命令处理器（配对新连与启动恢复共用）。
     val remoteHandler = object : io.github.mangi.eta.wbcheckin.WbRemoteClient.CommandHandler {
         override suspend fun handle(action: String, payload: org.json.JSONObject): String = when (action) {
@@ -543,6 +557,13 @@ fun AgentAppRoot(
                 val text = payload.optString("text")
                 agentState.setDraftInput(text)
                 agentState.sendCurrentMessage(text)
+                // 远程消息：标记未读；若 App 在后台则加入待提示队列，回前台弹窗提示。
+                agentState.currentConversationId()?.let { cid ->
+                    io.github.mangi.eta.wbcheckin.WbRemoteStatus.bumpUnread(cid)
+                    if (!io.github.mangi.eta.wbcheckin.WbRemoteStatus.foreground) {
+                        io.github.mangi.eta.wbcheckin.WbRemoteStatus.addPendingNotice(cid)
+                    }
+                }
                 org.json.JSONObject().put("ok", true).toString()
             }
             "chat.read" -> org.json.JSONObject().put("ok", true).put("output", agentState.recentOutput()).toString()
@@ -638,6 +659,31 @@ fun AgentAppRoot(
             }
         },
     )
+
+    // 后台期间远程新建的对话：回前台弹窗提示（延迟提示，不打断当时的操作）。
+    top.yukonga.miuix.kmp.glass.GlassDialog(
+        show = pendingRemoteNotice.isNotEmpty(),
+        backdrop = io.github.mangi.eta.ui.components.currentGlassOverlayBackdrop(),
+        title = "远程新建了 ${pendingRemoteNotice.size} 个对话",
+        onDismissRequest = { pendingRemoteNotice = emptyList() },
+    ) {
+        androidx.compose.foundation.layout.Column(
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        ) {
+            top.yukonga.miuix.kmp.basic.Text(
+                text = "控制端在你离开期间发起了新对话，已进入对话列表（带「远程」徽章）。",
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            top.yukonga.miuix.kmp.glass.GlassDialogButton(
+                onClick = { pendingRemoteNotice = emptyList() },
+                modifier = androidx.compose.ui.Modifier.padding(top = 8.dp),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(text = "知道了")
+            }
+        }
+    }
 
     fun removeConversationFromProject(conversation: ConversationSummaryUi) {
         agentState.moveConversationsToProject(listOf(conversation.id), null)

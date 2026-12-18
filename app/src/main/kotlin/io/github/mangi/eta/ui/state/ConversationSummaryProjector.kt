@@ -45,6 +45,8 @@ internal class ConversationSummaryProjector(
         persistedSearchMatches: Set<String>,
         projectIds: Map<String, String> = emptyMap(),
         projectNames: Map<String, String> = emptyMap(),
+        remoteOriginIds: Set<String> = emptySet(),
+        unreadCounts: Map<String, Int> = emptyMap(),
     ): List<ConversationSummaryUi> {
         val summaries = conversationsById.entries
             .sortedWith(
@@ -58,6 +60,8 @@ internal class ConversationSummaryProjector(
                 val lastMessage = state.messages.lastOrNull()
                 ConversationSummaryUi(
                     id = id,
+                    isRemoteOrigin = id in remoteOriginIds,
+                    unreadCount = unreadCounts[id] ?: 0,
                     title = titles[id].orEmpty().ifBlank {
                         appContext.getString(R.string.conversation_unnamed)
                     },
