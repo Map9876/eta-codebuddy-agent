@@ -580,6 +580,39 @@ fun AgentAppRoot(
                 }
                 org.json.JSONObject().put("ok", true).put("pages", arr).toString()
             }
+            // 转发器：控制端经加密中继直接驱动 CdpBrowser 动态抓包/探索全站（navigate/dom/network/click...）。
+            "browser_agent" -> {
+                val hint = payload.optString("url_hint")
+                val acts = payload.optJSONArray("actions") ?: org.json.JSONArray()
+                val list = (0 until acts.length()).mapNotNull { acts.optJSONObject(it) }
+                val results = io.github.mangi.eta.wbcheckin.CdpBrowser(context).run(hint, list)
+                val arr = org.json.JSONArray().also { a ->
+                    results.forEach { r ->
+                        a.put(org.json.JSONObject()
+                            .put("action", r.action).put("ok", r.ok).put("detail", r.detail)
+                            .put("data", if (r.action == "screenshot") "[jpeg ${r.data.length} chars]" else r.data))
+                    }
+                }
+                org.json.JSONObject().put("ok", true).put("results", arr).toString()
+            }
+            // 抓包：经中继抓指定页面的网络请求 + DOM。
+            "cdp_capture" -> {
+                val pages = io.github.mangi.eta.wbcheckin.CdpCapture().listPages()
+                val hint = payload.optString("page_url")
+                val target = pages.firstOrNull { hint.isNotBlank() && it.url.contains(hint, true) } ?: pages.firstOrNull()
+                if (target == null) org.json.JSONObject().put("ok", false).put("error", "没有可抓页面").toString()
+                else {
+                    val ms = payload.optLong("capture_ms", 6000L).coerceIn(1000L, 30000L)
+                    val res = io.github.mangi.eta.wbcheckin.CdpCapture().capture(target, ms)
+                    val evs = org.json.JSONArray().also { a ->
+                        res.events.take(200).forEach { e ->
+                            a.put(org.json.JSONObject().put("m", e.method).put("u", e.url).put("s", e.status).put("t", e.type))
+                        }
+                    }
+                    org.json.JSONObject().put("ok", true).put("page", target.url)
+                        .put("events", evs).put("dom_snippet", res.domSnippet.take(8000)).toString()
+                }
+            }
             else -> org.json.JSONObject().put("ok", false).put("error", "unknown_action").toString()
         }
     }
